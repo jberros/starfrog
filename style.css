@@ -1,0 +1,450 @@
+/* style.css — STARFROG: crisp 16-bit SNES-flavoured CRT UI */
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #040810;
+}
+
+body {
+  font-family: "Courier New", Courier, "Lucida Console", monospace;
+  color: #d8ffdf;
+  -webkit-font-smoothing: none;
+}
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+}
+
+#game-canvas canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+/* CRT scanline veil + soft vignette */
+#scanlines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 0, 0, 0.12) 0px,
+    rgba(0, 0, 0, 0.12) 1px,
+    rgba(0, 0, 0, 0.0) 1px,
+    rgba(0, 0, 0, 0.0) 3px
+  );
+  box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.30);
+}
+
+/* Brief screen flash for Nova Bomb / explosions */
+#flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  background: #b6f6ff;
+}
+
+.hidden { display: none !important; }
+
+/* -------------------------------------------------------------------------
+   HUD
+   ------------------------------------------------------------------------- */
+.hud { pointer-events: none; z-index: 12; }
+#hud { position: fixed; inset: 0; pointer-events: none; z-index: 12; }
+
+.hud-panel {
+  border: 3px double #3ff27c;
+  background: rgba(4, 13, 23, 0.80);
+  padding: 8px 10px;
+  color: #d8ffdf;
+  text-shadow: 0 0 6px rgba(80, 255, 130, 0.40);
+}
+
+.panel-left {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: 316px;
+}
+
+.panel-right {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  width: 232px;
+  border-color: #f8c944;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+  font-size: 12px;
+}
+
+.label {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: #7fffb6;
+  text-transform: uppercase;
+  width: 86px;
+}
+
+.bar {
+  flex: 1;
+  height: 11px;
+  border: 2px solid #234b55;
+  background: #07141c;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #36ea58, #b7ff69);
+  transition: width 0.12s linear;
+}
+
+.fill.thrust { background: linear-gradient(90deg, #39b8ff, #a4f1ff); }
+.fill.boss-fill { background: linear-gradient(90deg, #c92323, #ff6d2f); }
+.fill.warn { background: linear-gradient(90deg, #f8b53c, #ffe36a); }
+.fill.crit { background: linear-gradient(90deg, #ff3930, #ff7c4c); }
+
+.stage-name {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  color: #ffe75a;
+  text-shadow: 0 0 10px rgba(240, 180, 60, 0.45);
+}
+
+.mult { color: #ffe75a; font-weight: bold; }
+
+/* Boss bar (top centre) */
+.bossbar {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 352px;
+  border: 3px double #ff5a34;
+  background: rgba(12, 6, 12, 0.82);
+  padding: 7px 10px;
+  text-shadow: 0 0 8px rgba(255, 90, 60, 0.45);
+}
+
+.boss-title {
+  font-size: 12px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #ff7b57;
+  text-align: center;
+}
+
+.boss-bar {
+  margin-top: 4px;
+  height: 13px;
+  border: 2px solid #6c1c14;
+  background: #120209;
+  overflow: hidden;
+}
+
+.boss-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  margin-top: 3px;
+  color: #ffc994;
+}
+
+/* Wingmen status (bottom right) */
+.wingmen {
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  width: 348px;
+  border: 3px double #3ff27c;
+  background: rgba(4, 13, 23, 0.80);
+  padding: 6px 9px;
+  text-shadow: 0 0 6px rgba(80, 255, 130, 0.35);
+}
+
+.wing-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  margin: 2px 0;
+}
+
+.wing-name { width: 88px; color: #ffcf5c; font-weight: bold; letter-spacing: 0.6px; }
+.wing-bar { flex: 1; height: 8px; border: 1px solid #234b55; background: #07141c; overflow: hidden; }
+/* wing fills inherit .fill/.fill.warn/.fill.crit gradients so status colouring works */
+
+/* SNES radio comm portrait box (bottom left) */
+.commbox {
+  position: fixed;
+  bottom: 14px;
+  left: 14px;
+  width: 392px;
+  min-height: 108px;
+  border: 3px double #2f9e8d;
+  background: rgba(5, 16, 24, 0.88);
+  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+#portraitCanvas {
+  width: 84px;
+  height: 84px;
+  image-rendering: pixelated;
+  border: 2px solid #427568;
+  background: #081018;
+}
+
+.comm-name {
+  font-size: 13px;
+  font-weight: bold;
+  letter-spacing: 1.5px;
+  color: #ffcf5c;
+  flex: 0 0 auto;
+  text-shadow: 0 0 7px rgba(255, 190, 70, 0.55);
+}
+
+.comm-text {
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: 0.4px;
+  color: #ecffdf;
+  text-shadow: 0 0 8px rgba(120, 255, 160, 0.35);
+}
+
+/* -------------------------------------------------------------------------
+   Overlays: Title / Tally / Game Over
+   ------------------------------------------------------------------------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at center, rgba(3, 10, 20, 0.88) 20%, rgba(0, 4, 10, 0.55) 64%, rgba(0, 0, 0, 0.18) 100%);
+}
+
+.overlay-card {
+  pointer-events: none;
+  border: 4px double #3cf07c;
+  background: rgba(4, 14, 24, 0.90);
+  padding: 16px 24px;
+  color: #d8ffdf;
+  box-shadow: 0 0 40px rgba(40, 240, 120, 0.12), inset 0 0 24px rgba(0, 0, 0, 0.35);
+}
+
+.title-card {
+  width: min(860px, 92vw);
+  padding: 20px 28px;
+}
+
+.game-logo {
+  margin: 0;
+  font-size: clamp(56px, 10vw, 104px);
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #c8ffcf;
+  text-align: center;
+  text-shadow:
+    0 0 10px rgba(60, 255, 120, 0.85),
+    0 0 36px rgba(30, 190, 80, 0.65),
+    0 0 70px rgba(20, 140, 60, 0.35);
+  border-bottom: 3px double #5cf5a0;
+  padding-bottom: 8px;
+}
+
+.tagline {
+  font-size: 16px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #ffe75a;
+  text-align: center;
+  margin: 6px 0;
+  text-shadow: 0 0 9px rgba(250, 190, 70, 0.55);
+}
+
+.boss-teaser {
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  color: #ff9670;
+  text-align: center;
+  margin: 2px 0 12px;
+  text-shadow: 0 0 7px rgba(255, 90, 60, 0.45);
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 14px;
+  margin: 14px 0 10px;
+  padding: 10px;
+  border: 2px solid #31566a;
+  background: rgba(9, 20, 28, 0.70);
+}
+
+.ctrl {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  padding: 4px 6px;
+  border-bottom: 1px dashed rgba(90, 140, 110, 0.35);
+}
+
+.ck {
+  color: #ffe75a;
+  font-weight: bold;
+  letter-spacing: 0.6px;
+}
+
+.cd {
+  font-size: 10px;
+  letter-spacing: 0.5px;
+  color: #a6ffc8;
+}
+
+.pressbtn {
+  pointer-events: auto;
+  width: 100%;
+  margin: 10px 0 6px;
+  padding: 10px 14px;
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+  border: 2px solid #ffcf4a;
+  background: rgba(8, 20, 14, 0.88);
+  color: #ffe96f;
+  text-shadow: 0 0 9px rgba(255, 200, 80, 0.65);
+  cursor: pointer;
+  animation: pressBlink 1.05s steps(1, end) infinite;
+  border-radius: 0;
+}
+
+.pressbtn:hover {
+  background: rgba(14, 32, 22, 0.92);
+  border-color: #ffef80;
+}
+
+@keyframes pressBlink {
+  0%   { opacity: 1; }
+  49%  { opacity: 1; }
+  50%  { opacity: 0.24; }
+  100% { opacity: 0.24; }
+}
+
+.credit {
+  font-size: 10px;
+  letter-spacing: 0.9px;
+  color: #a6ffc8;
+  text-align: center;
+  margin-top: 8px;
+}
+
+/* Tally / Game Over cards */
+.tally-card,
+.gameover-card {
+  width: min(720px, 88vw);
+  padding: 18px 28px;
+}
+
+.overlay-title {
+  font-size: clamp(34px, 5vw, 54px);
+  font-weight: bold;
+  letter-spacing: 3px;
+  color: #c8ffcf;
+  text-align: center;
+  text-shadow: 0 0 8px rgba(60, 255, 120, 0.85), 0 0 28px rgba(30, 190, 80, 0.55);
+  border-bottom: 3px solid #4bc86e;
+  margin: 0 0 8px;
+}
+
+.overlay-title.danger {
+  color: #ff6f5a;
+  border-color: #d5372c;
+  text-shadow: 0 0 9px rgba(255, 80, 60, 0.85), 0 0 30px rgba(255, 50, 40, 0.55);
+}
+
+.overlay-sub {
+  font-size: 13px;
+  letter-spacing: 1.2px;
+  color: #ffe75a;
+  text-align: center;
+  margin: 4px 0 14px;
+}
+
+.tally-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 10px 0 14px;
+  font-size: 13px;
+}
+
+.tally-table td {
+  padding: 5px 6px;
+  border-bottom: 1px dashed rgba(110, 200, 120, 0.30);
+}
+
+.tally-table td:first-child {
+  width: 46%;
+  color: #a6ffc8;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.tally-table td:last-child {
+  color: #f6ffd8;
+  font-weight: bold;
+  letter-spacing: 0.6px;
+}
+
+.overlay-foot {
+  font-size: 10px;
+  color: #a6ffc8;
+  text-align: center;
+  margin: 6px 0 0;
+}
+
+/* Smaller screens: shrink panels to stop HUD overlaps */
+@media (max-width: 950px) {
+  .panel-left { width: 250px; }
+  .panel-right { width: 170px; }
+  .bossbar { width: 240px; }
+  .wingmen { width: 300px; }
+  .commbox { width: 340px; }
+}
+
+/* Phone-sized screens: stack control rows and keep bottom boxes clear */
+@media (max-width: 700px) {
+  .controls-grid { grid-template-columns: 1fr; }
+  .panel-left { width: 230px; }
+  .panel-right { width: 150px; }
+  .bossbar { width: 210px; }
+  .wingmen { width: 270px; }
+  .commbox { width: 330px; }
+  .title-card, .tally-card, .gameover-card { padding: 14px 16px; }
+}

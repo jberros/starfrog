@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="STARFROG — a 16-bit inspired 3D rail shooter. Fly the Ribbit-Wing through Tadpole Bay and defeat The Iron Heron." />
+  <title>STARFROG — Tadpole Bay</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20fill='%2306101c'/%3E%3Cpolygon%20points='16,3%2030,16%2016,29%202,16'%20fill='%237bc847'/%3E%3Ccircle%20cx='11'%20cy='13'%20r='2.2'%20fill='%23ffffff'/%3E%3Ccircle%20cx='21'%20cy='13'%20r='2.2'%20fill='%23ffffff'/%3E%3Crect%20x='9'%20y='19'%20width='14'%20height='2'%20fill='%23101822'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.166.1/build/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="game-canvas"></div>
+  <div id="scanlines"></div>
+  <div id="flash"></div>
+
+  <!-- In-game HUD: shields, thruster gauge, Nova bombs, score / hit multiplier, laser level -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-panel panel-left">
+      <div class="row"><span class="label">SHIELDS</span><span id="shieldVal">100</span><div class="bar"><div id="shieldFill" class="fill"></div></div></div>
+      <div class="row"><span class="label">THRUSTER</span><span id="boostVal">100</span><div class="bar"><div id="boostFill" class="fill thrust"></div></div></div>
+      <div class="row"><span class="label">NOVA BOMBS</span><span id="novaVal">3</span></div>
+      <div class="row"><span class="label">SCORE</span><span id="scoreVal">0</span></div>
+      <div class="row"><span class="label">HIT COMBO</span><span id="comboVal">0</span><span id="multVal" class="mult">x1</span></div>
+      <div class="row"><span class="label">LASER</span><span id="laserVal">TWIN PLASMA</span></div>
+      <div class="row"><span class="label">INVERT-Y</span><span id="invertVal">OFF</span><span class="label">SOUND</span><span id="muteVal">ON</span></div>
+    </div>
+    <div class="hud-panel panel-right">
+      <span id="stageName" class="stage-name">TADPOLE BAY</span>
+      <span class="label">ZONE</span><span id="progressVal">0%</span>
+    </div>
+  </div>
+
+  <!-- Boss HP bar (shown when The Iron Heron arrives) -->
+  <div id="bossbar" class="hud hidden bossbar">
+    <div class="boss-title">THE IRON HERON</div>
+    <div class="bar boss-bar"><div id="bossHpFill" class="fill boss-fill"></div></div>
+    <div class="boss-info"><span id="bossHpVal">435 / 435</span><span id="bossPhaseVal">PHASE 1 / 3</span></div>
+  </div>
+
+  <!-- Wingman status panel -->
+  <div id="wingmen" class="hud hidden wingmen">
+    <div class="wing-row"><span class="wing-name">SLIPPY</span><span id="wing0Val">100%</span><div class="wing-bar"><div id="wing0Fill" class="fill"></div></div><span id="wing0Stat">OK</span></div>
+    <div class="wing-row"><span class="wing-name">TOADSWORTH</span><span id="wing1Val">100%</span><div class="wing-bar"><div id="wing1Fill" class="fill"></div></div><span id="wing1Stat">OK</span></div>
+    <div class="wing-row"><span class="wing-name">LILY</span><span id="wing2Val">100%</span><div class="wing-bar"><div id="wing2Fill" class="fill"></div></div><span id="wing2Stat">OK</span></div>
+  </div>
+
+  <!-- SNES-style bottom-screen radio comm portrait box -->
+  <div id="comm" class="hud commbox hidden">
+    <canvas id="portraitCanvas" width="64" height="64"></canvas>
+    <div class="comm-name" id="commName">SLIPPY</div>
+    <div class="comm-text" id="commText"></div>
+  </div>
+
+  <!-- Title screen -->
+  <div id="titleOverlay" class="overlay title-screen">
+    <div class="title-card">
+      <h1 class="game-logo">STARFROG</h1>
+      <p class="tagline">STAGE 1 — TADPOLE BAY</p>
+      <p class="boss-teaser">THE IRON HERON CARRIER DREADNOUGHT AWAITS</p>
+      <button id="titleStartBtn" class="pressbtn">PRESS START</button>
+      <div class="controls-grid">
+        <div class="ctrl"><span class="ck">W A S D / ARROWS</span><span class="cd">STEER THE FLIGHT TUNNEL</span></div>
+        <div class="ctrl"><span class="ck">SPACE / J</span><span class="cd">TWIN GREEN PLASMA BOLTS</span></div>
+        <div class="ctrl"><span class="ck">B / K</span><span class="cd">NOVA BOMB — SCREEN-CLEARING SHOCKWAVE</span></div>
+        <div class="ctrl"><span class="ck">SHIFT OR Q/E OR Z/X DOUBLE-TAP</span><span class="cd">360° BARREL ROLL — DEFLECTS LASERS</span></div>
+        <div class="ctrl"><span class="ck">E / R</span><span class="cd">BOOST (DRAINS THRUSTER)</span></div>
+        <div class="ctrl"><span class="ck">C / F</span><span class="cd">BRAKE (RECHARGES THRUSTER)</span></div>
+        <div class="ctrl"><span class="ck">I</span><span class="cd">INVERT-Y TOGGLE</span></div>
+        <div class="ctrl"><span class="ck">M</span><span class="cd">MUTE / UNMUTE CHIPTUNE</span></div>
+      </div>
+      <p class="credit">Fly the Ribbit-Wing. Break the bogeys. Bring down The Iron Heron.</p>
+    </div>
+  </div>
+
+  <!-- End-of-stage tally screen -->
+  <div id="tallyOverlay" class="overlay hidden">
+    <div class="overlay-card tally-card">
+      <h1 class="overlay-title">STAGE 1 CLEAR</h1>
+      <p class="overlay-sub" id="tallySub">TADPOLE BAY — THE IRON HERON DEFEATED</p>
+      <table class="tally-table">
+        <tr><td>SCORE</td><td id="tallyScore">0</td></tr>
+        <tr><td>BOGEYS DOWNED</td><td id="tallyBogeys">0</td></tr>
+        <tr><td>MINES CLEARED</td><td id="tallyMines">0</td></tr>
+        <tr><td>GROUND TURRETS</td><td id="tallyTurrets">0</td></tr>
+        <tr><td>RINGS COLLECTED</td><td id="tallyRings">0</td></tr>
+        <tr><td>GATES CLEARED</td><td id="tallyGates">0</td></tr>
+        <tr><td>ACCURACY</td><td id="tallyAccuracy">0%</td></tr>
+        <tr><td>SHIELDS LEFT</td><td id="tallyShield">0%</td></tr>
+        <tr><td>NOVA BOMBS</td><td id="tallyNova">0</td></tr>
+        <tr><td>BOSS BOUNTY</td><td id="tallyBonus">0</td></tr>
+        <tr><td>FLIGHT TIME</td><td id="tallyTime">0:00</td></tr>
+      </table>
+      <button id="tallyRestart" class="pressbtn">PRESS START</button>
+      <p class="overlay-foot">Fly it again — beat your score!</p>
+    </div>
+  </div>
+
+  <!-- Game Over screen -->
+  <div id="gameoverOverlay" class="overlay hidden">
+    <div class="overlay-card gameover-card">
+      <h1 class="overlay-title danger">GAME OVER</h1>
+      <p class="overlay-sub" id="gameoverSub">SHIELDS DEPLETED — RIBBIT-WING DOWN</p>
+      <table class="tally-table">
+        <tr><td>SCORE</td><td id="gameoverScore">0</td></tr>
+        <tr><td>BOGEYS DOWNED</td><td id="gameoverBogeys">0</td></tr>
+        <tr><td>FLIGHT TIME</td><td id="gameoverTime">0:00</td></tr>
+      </table>
+      <button id="gameoverRestart" class="pressbtn">PRESS START TO RETRY</button>
+      <p class="overlay-foot">Keep your shields up — Gold Fly Rings restore them.</p>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
