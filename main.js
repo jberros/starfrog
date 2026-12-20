@@ -2549,13 +2549,20 @@ class Game {
           boss.centerZ + rand(-9, -4)
         );
         this.spawnBurst(pos, Math.random() < 0.5 ? 0xff8246 : 0xffcfa0, Math.floor(rand(6, 9)), 0.45, 0.85, 1.5, 2.9);
-        if (aliveCores.length > 0 && Math.random() < 0.55) {
+        if (aliveCores.length > 0) {
           const c = aliveCores[Math.floor(rand(0, aliveCores.length))];
           this.enemyBoltAt(
             'homingRock',
             new THREE.Vector3(c.worldPos.x + rand(-1.5, 1.5), c.worldPos.y + rand(-1, 1), boss.centerZ - 5.8),
             pPos, 8, true, 0
           );
+          if (boss.meltdownStage >= 2 && Math.random() < 0.5) {
+            this.enemyBoltAt(
+              'homingRock',
+              new THREE.Vector3(rand(-5.2, 5.2), rand(-3.4, 3.4), boss.centerZ - 6.0),
+              pPos, 8, true, 0
+            );
+          }
         }
         this.flashScreen('#ffcf9f', 0.1);
         audio.explode();
