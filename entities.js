@@ -856,3 +856,1138 @@ export function buildIronHeron() {
     cores
   };
 }
+
+// ---------------------------------------------------------------------------
+// WINGMEN: distinct low-poly escort fighters for the stage-intro formation
+// ---------------------------------------------------------------------------
+export function buildWingman(who = 'slippy') {
+  const group = new THREE.Group();
+  const palettes = {
+    slippy: {
+      hull: 0x9fd65a, hullEm: 0x3f7a24, belly: 0x6fcb3c, wing: 0x2f8c4e,
+      wingEm: 0x14421f, accent: 0xf0ff7c, glow: 0xf6ff82, eye: 0x7cff6a, dark: 0x102422
+    },
+    toadsworth: {
+      hull: 0xb98f44, hullEm: 0x5a3f20, belly: 0xd9ad50, wing: 0x8a5b2a,
+      wingEm: 0x3d2612, accent: 0xf5c13c, glow: 0xffc944, eye: 0xffd24a, dark: 0x12141c
+    },
+    lily: {
+      hull: 0xe07fae, hullEm: 0x7a2b52, belly: 0xf3aac8, wing: 0x9d4b7c,
+      wingEm: 0x4b2042, accent: 0xffe6f2, glow: 0xff9ad2, eye: 0xffe0ec, dark: 0x102022
+    }
+  };
+  const pal = palettes[who] || palettes.slippy;
+  const hullMat = flatMat(pal.hull, pal.hullEm, 0.48);
+  const wingMat = flatMat(pal.wing, pal.wingEm, 0.34);
+  const bellyMat = flatMat(pal.belly, pal.hullEm, 0.36);
+  const accentMat = flatMat(pal.accent, pal.accent, 0.65);
+  const darkMat = flatMat(pal.dark, 0x000000, 0);
+  const glow = glowMat(pal.glow);
+  const eyeGlow = glowMat(pal.eye);
+
+  // Fuselage
+  const hull = new THREE.Mesh(octaGeo, hullMat);
+  hull.scale.set(0.95, 0.64, 2.15);
+  group.add(hull);
+
+  // Belly stripe
+  const belly = new THREE.Mesh(octaGeo, bellyMat);
+  belly.scale.set(0.48, 0.2, 1.65);
+  belly.position.set(0, -0.3, 0.12);
+  group.add(belly);
+
+  // Canopy cone pointing forward (+Z)
+  const canopy = new THREE.Mesh(conePlusZ(0.34, 1.25, 4), accentMat);
+  canopy.position.set(0, 0.25, 0.82);
+  group.add(canopy);
+
+  // Nose sensor glow
+  const noseGlow = new THREE.Mesh(octaGeo, glow);
+  noseGlow.scale.setScalar(0.16);
+  noseGlow.position.set(0, 0, 2.0);
+  group.add(noseGlow);
+
+  // Articulating wings (pivot groups so tips tilt during formation flight)
+  const wingL = new THREE.Group();
+  wingL.position.set(-0.62, 0.06, -0.16);
+  const wingLMesh = new THREE.Mesh(tetraGeo, wingMat);
+  wingLMesh.scale.set(1.55, 0.28, 1.5);
+  wingLMesh.position.set(-1.35, 0.18, -0.72);
+  wingLMesh.rotation.x = 0.2;
+  wingL.add(wingLMesh);
+  const wingLTip = new THREE.Mesh(octaGeo, accentMat);
+  wingLTip.scale.setScalar(0.28);
+  wingLTip.position.set(-2.2, 0.46, -1.25);
+  wingL.add(wingLTip);
+  const wingLPod = new THREE.Mesh(octaGeo, glow);
+  wingLPod.scale.setScalar(0.17);
+  wingLPod.position.set(-2.55, 0.5, -1.4);
+  wingL.add(wingLPod);
+  group.add(wingL);
+
+  const wingR = new THREE.Group();
+  wingR.position.set(0.62, 0.06, -0.16);
+  const wingRMesh = new THREE.Mesh(tetraGeo, wingMat);
+  wingRMesh.scale.set(1.55, 0.28, 1.5);
+  wingRMesh.position.set(1.35, 0.18, -0.72);
+  wingRMesh.rotation.x = -0.2;
+  wingR.add(wingRMesh);
+  const wingRTip = new THREE.Mesh(octaGeo, accentMat);
+  wingRTip.scale.setScalar(0.28);
+  wingRTip.position.set(2.2, 0.46, -1.25);
+  wingR.add(wingRTip);
+  const wingRPod = new THREE.Mesh(octaGeo, glow);
+  wingRPod.scale.setScalar(0.17);
+  wingRPod.position.set(2.55, 0.5, -1.4);
+  wingR.add(wingRPod);
+  group.add(wingR);
+
+  // Twin rear thruster nozzles + engine glow
+  const nozzleGeo = coneMinusZ(0.22, 0.9, 4);
+  const nozzleL = new THREE.Mesh(nozzleGeo, darkMat);
+  nozzleL.position.set(-0.34, -0.12, -2.08);
+  group.add(nozzleL);
+  const nozzleR = new THREE.Mesh(nozzleGeo, darkMat);
+  nozzleR.position.set(0.34, -0.12, -2.08);
+  group.add(nozzleR);
+  const engineGlow = new THREE.Mesh(octaGeo, glow);
+  engineGlow.scale.setScalar(0.26);
+  engineGlow.position.set(0, -0.12, -2.34);
+  group.add(engineGlow);
+
+  if (who === 'slippy') {
+    // Slippy: visor strap + flight goggles + comm antenna
+    const visor = new THREE.Mesh(tetraGeo, darkMat);
+    visor.scale.set(1.4, 0.18, 0.3);
+    visor.position.set(0, 0.48, 0.55);
+    visor.rotation.z = 0.25;
+    group.add(visor);
+    const gogglesMat = glowMat(0x48b8e4);
+    const gL = new THREE.Mesh(octaGeo, gogglesMat);
+    gL.scale.setScalar(0.14);
+    gL.position.set(-0.74, 0.34, 0.62);
+    group.add(gL);
+    const gR = new THREE.Mesh(octaGeo, gogglesMat);
+    gR.scale.setScalar(0.14);
+    gR.position.set(0.74, 0.34, 0.62);
+    group.add(gR);
+    const antenna = new THREE.Mesh(tetraGeo, accentMat);
+    antenna.scale.set(0.2, 0.55, 0.2);
+    antenna.position.set(0.6, 0.76, -0.25);
+    antenna.rotation.z = -0.35;
+    group.add(antenna);
+  } else if (who === 'toadsworth') {
+    // Toadsworth: heavier escort hull, top hat canopy, gold band, monocle, bow tie
+    hull.scale.set(1.08, 0.72, 2.1);
+    wingLMesh.scale.set(1.85, 0.4, 1.55);
+    wingRMesh.scale.set(1.85, 0.4, 1.55);
+    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.56, 0.78, 5), darkMat);
+    hat.position.set(0, 1.18, 0.25);
+    group.add(hat);
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.12, 3, 6), darkMat);
+    brim.rotation.x = Math.PI / 2;
+    brim.position.set(0, 0.8, 0.25);
+    group.add(brim);
+    const hatBand = new THREE.Mesh(new THREE.TorusGeometry(0.545, 0.075, 3, 6), accentMat);
+    hatBand.rotation.x = Math.PI / 2;
+    hatBand.position.set(0, 1.1, 0.25);
+    group.add(hatBand);
+    const feather = new THREE.Mesh(tetraGeo, accentMat);
+    feather.scale.set(0.25, 0.6, 0.25);
+    feather.position.set(0.52, 1.55, 0.1);
+    feather.rotation.z = 0.35;
+    group.add(feather);
+    const monocle = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.08, 3, 6), eyeGlow);
+    monocle.position.set(-0.55, 0.7, 0.72);
+    group.add(monocle);
+    const monocleGlass = new THREE.Mesh(octaGeo, eyeGlow);
+    monocleGlass.scale.setScalar(0.12);
+    monocleGlass.position.set(-0.55, 0.7, 0.75);
+    group.add(monocleGlass);
+    const bow = new THREE.Mesh(tetraGeo, accentMat);
+    bow.scale.set(0.4, 0.28, 0.3);
+    bow.position.set(0, 0.32, -0.45);
+    bow.rotation.x = 0.6;
+    group.add(bow);
+  } else {
+    // Lily: slender magenta escort with flower crown, ribbon bow, eyelashes
+    hull.scale.set(0.82, 0.56, 2.25);
+    for (let i = 0; i < 5; i++) {
+      const pet = new THREE.Mesh(tetraGeo, accentMat);
+      pet.scale.set(0.26, 0.2, 0.42);
+      const a = (i / 5) * Math.PI * 2;
+      pet.position.set(Math.cos(a) * 0.48, 0.72 + Math.sin(a) * 0.26, 0.62);
+      pet.rotation.set(0.4, a, 0.3);
+      group.add(pet);
+    }
+    const flowerCore = new THREE.Mesh(octaGeo, eyeGlow);
+    flowerCore.scale.setScalar(0.16);
+    flowerCore.position.set(0, 0.72, 0.78);
+    group.add(flowerCore);
+    const ribbon = new THREE.Mesh(tetraGeo, accentMat);
+    ribbon.scale.set(0.48, 0.25, 0.32);
+    ribbon.position.set(0, 0.12, -1.1);
+    ribbon.rotation.x = 0.5;
+    ribbon.rotation.z = 0.4;
+    group.add(ribbon);
+    const eyelash = new THREE.Mesh(tetraGeo, accentMat);
+    eyelash.scale.set(0.16, 0.45, 0.16);
+    eyelash.position.set(0.45, 0.82, 0.35);
+    eyelash.rotation.z = -0.2;
+    group.add(eyelash);
+  }
+
+  return { group, hull, belly, canopy, wingL, wingR, wingLPod, wingRPod, engineGlow, noseGlow, who };
+}
+
+// ---------------------------------------------------------------------------
+// STAGE BACKGROUNDS: multi-layered 16-bit low-poly environments
+// ---------------------------------------------------------------------------
+const clamp01 = v => Math.max(0, Math.min(1, v));
+
+function gradientColor(stops, t) {
+  const s = clamp01(t) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(s));
+  const f = s - i;
+  return new THREE.Color(stops[i]).lerp(new THREE.Color(stops[i + 1]), f);
+}
+
+// Gradient sky dome — faceted low-poly sphere with vertex-coloured bands (follows camera)
+export function buildGradientSkyDome(stops, radius = 560, widthSegments = 16, heightSegments = 10) {
+  const geo = new THREE.SphereGeometry(radius, widthSegments, heightSegments);
+  const pos = geo.attributes.position;
+  const cols = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const yNorm = pos.getY(i) / radius; // -1..1
+    const t = clamp01((yNorm + 1) / 2);
+    const c = gradientColor(stops, t);
+    cols[i * 3] = c.r;
+    cols[i * 3 + 1] = c.g;
+    cols[i * 3 + 2] = c.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const mat = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    side: THREE.BackSide,
+    fog: false,
+    depthWrite: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+// Stage 1: distant low-poly mountain silhouettes along the horizon
+export function buildMountains(oceanY, length) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(0x14A2);
+  const mats = [
+    flatMat(0x1d3350, 0x0c2a3f, 0.28, { fog: false }),
+    flatMat(0x233e5b, 0x102e46, 0.26, { fog: false }),
+    flatMat(0x2b4a66, 0x11374d, 0.24, { fog: false }),
+    flatMat(0x183048, 0x082738, 0.32, { fog: false })
+  ];
+  const ridges = [];
+
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      const x = side * (38 + rnd() * 28);
+      const z = 22 + rnd() * (length + 110);
+      const h = 11 + rnd() * 17;
+      const r = 6 + rnd() * 8;
+      const seg = 5 + Math.floor(rnd() * 2);
+      const geo = new THREE.ConeGeometry(r, h, seg);
+      geo.rotateY(rnd() * Math.PI);
+      const mesh = new THREE.Mesh(geo, mats[Math.floor(rnd() * mats.length)]);
+      mesh.position.set(x, oceanY + h * 0.5 - 0.6, z);
+      mesh.rotation.z = (rnd() - 0.5) * 0.08;
+      group.add(mesh);
+      ridges.push(mesh);
+    }
+  }
+
+  // Far horizon ridge ahead — layered silhouettes beyond the corridor
+  const horizonDefs = [
+    { x: -48, z: length + 95, h: 26, r: 13 },
+    { x: -30, z: length + 110, h: 20, r: 10 },
+    { x: -12, z: length + 122, h: 24, r: 12 },
+    { x: 12, z: length + 118, h: 19, r: 10 },
+    { x: 32, z: length + 104, h: 23, r: 11 },
+    { x: 58, z: length + 125, h: 17, r: 9 },
+    { x: -62, z: length + 130, h: 14, r: 7 },
+    { x: 0, z: length + 150, h: 31, r: 15 }
+  ];
+  for (const d of horizonDefs) {
+    const geo = new THREE.ConeGeometry(d.r, d.h, 5);
+    geo.rotateY(rnd() * Math.PI);
+    const mesh = new THREE.Mesh(geo, mats[Math.floor(rnd() * mats.length)]);
+    mesh.position.set(d.x, oceanY + d.h * 0.5 - 1.2, d.z);
+    group.add(mesh);
+    ridges.push(mesh);
+  }
+  return { group, ridges };
+}
+
+// Stage 1: floating low-poly cloud polygons
+export function buildClouds(length) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(0xC10D);
+  const mats = [
+    flatMat(0xf2faff, 0xdaf6ff, 0.6, { fog: false }),
+    flatMat(0xdcf6ff, 0xb8f1ff, 0.42, { fog: false }),
+    flatMat(0xe9fbff, 0xc9f4ff, 0.48, { fog: false })
+  ];
+  const geos = [tetraGeo, octaGeo, icoGeo];
+  const clouds = [];
+
+  for (let i = 0; i < 14; i++) {
+    const cluster = new THREE.Group();
+    const side = rnd() < 0.5 ? -1 : 1;
+    const x = side * (9 + rnd() * 27);
+    const y = 11 + rnd() * 13;
+    const z = 16 + rnd() * (length + 34);
+    cluster.position.set(x, y, z);
+    const pieces = 2 + Math.floor(rnd() * 3);
+    for (let j = 0; j < pieces; j++) {
+      const mesh = new THREE.Mesh(geos[(i + j) % geos.length], mats[(i + j) % mats.length]);
+      mesh.scale.set(2.7 + rnd() * 3.2, 0.65 + rnd() * 0.95, 1.7 + rnd() * 2.6);
+      mesh.position.set((j - (pieces - 1) / 2) * 2.2 + rnd() * 0.5, rnd() * 0.8 - 0.4, rnd() * 1.3 - 0.65);
+      mesh.rotation.set(rnd() * 0.7 - 0.35, rnd() * 0.9 - 0.45, rnd() * 0.6 - 0.3);
+      cluster.add(mesh);
+    }
+    group.add(cluster);
+    clouds.push({
+      group: cluster, baseX: x, baseY: y, baseZ: z,
+      drift: 2.2 + rnd() * 3.2, phase: rnd() * 6.28, bob: 0.6 + rnd() * 0.8
+    });
+  }
+  return { group, clouds };
+}
+
+// Stage 2: distant ringed planet
+export function buildRingedPlanet(length) {
+  const root = new THREE.Group();
+  const planetMat = flatMat(0x7844b2, 0x5b2fb8, 0.95, { fog: false });
+  const bandMat = flatMat(0x532c9c, 0x3a1c71, 0.5, { fog: false });
+  const ringMat = flatMat(0x9d73ff, 0x9d73ff, 1.25, { fog: false });
+  const ringMat2 = flatMat(0xd8c27a, 0xd8c27a, 1.05, { fog: false });
+
+  const sphere = new THREE.Mesh(new THREE.SphereGeometry(20, 12, 8), planetMat);
+  sphere.scale.set(1.12, 1.0, 1.0);
+  sphere.rotation.y = 0.35;
+  root.add(sphere);
+
+  // Equatorial band ring around the planet (low-poly torus)
+  const equator = new THREE.Mesh(new THREE.TorusGeometry(21.2, 1.3, 3, 12), bandMat);
+  equator.rotation.x = Math.PI / 2;
+  root.add(equator);
+
+  // Tilted ring system
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(33, 3.4, 3, 14), ringMat);
+  ring1.rotation.x = 0.42;
+  ring1.rotation.z = 0.2;
+  root.add(ring1);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(40, 1.4, 3, 14), ringMat2);
+  ring2.rotation.x = 0.42;
+  ring2.rotation.z = 0.2;
+  root.add(ring2);
+
+  // Small orbiting moon shard
+  const moon = new THREE.Mesh(tetraGeo, flatMat(0xc7b8ff, 0xa68fe8, 0.5, { fog: false }));
+  moon.scale.setScalar(2.4);
+  moon.position.set(12, 6, 2);
+  moon.rotation.set(0.4, 0.7, 0.2);
+  root.add(moon);
+
+  root.position.set(-34, 32, length + 125);
+  return { root, sphere, equator, rings: [ring1, ring2], moon };
+}
+
+// Stage 2: drifting background asteroid clusters
+export function buildAsteroidDriftField(length) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(0xA5E7);
+  const rockMats = [
+    flatMat(0x323a50, 0x151a26, 0.16, { fog: false }),
+    flatMat(0x262f44, 0x0f131c, 0.14, { fog: false }),
+    flatMat(0x424b62, 0x1d2636, 0.2, { fog: false })
+  ];
+  const geos = [tetraGeo, octaGeo, icoGeo];
+  const clusters = [];
+
+  for (let i = 0; i < 16; i++) {
+    const cluster = new THREE.Group();
+    const side = rnd() < 0.5 ? -1 : 1;
+    const x = side * (20 + rnd() * 32);
+    const y = -4 + rnd() * 14;
+    const z = 10 + rnd() * (length + 50);
+    cluster.position.set(x, y, z);
+    const count = 3 + Math.floor(rnd() * 3);
+    for (let j = 0; j < count; j++) {
+      const mesh = new THREE.Mesh(geos[Math.floor(rnd() * geos.length)], rockMats[Math.floor(rnd() * rockMats.length)]);
+      const sc = 1.7 + rnd() * 3.4;
+      mesh.scale.set(sc, sc * (0.65 + rnd() * 0.3), sc * (0.8 + rnd() * 0.3));
+      mesh.position.set(rnd() * 3.6 - 1.8, rnd() * 2.2 - 1.1, rnd() * 2.8 - 1.4);
+      mesh.rotation.set(rnd() * 2.6, rnd() * 2.6, rnd() * 2.6);
+      cluster.add(mesh);
+    }
+    group.add(cluster);
+    clusters.push({
+      group: cluster, baseX: x, baseY: y, baseZ: z, phase: rnd() * 6.28,
+      driftX: 1.6 + rnd() * 2.4, driftY: 1.0 + rnd() * 1.6, driftZ: 1.8 + rnd() * 2.6,
+      spin: 0.12 + rnd() * 0.3
+    });
+  }
+  return { group, clusters };
+}
+
+// Stage 2: cosmic dust particles drifting through the belt
+export function buildCosmicDust(length, count = 300) {
+  const rnd = mulberry32(0xD057);
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const dustCols = [
+    new THREE.Color(0xb76de0), new THREE.Color(0x8a5cff),
+    new THREE.Color(0xf64bb0), new THREE.Color(0xd6c58a), new THREE.Color(0x7d9cff)
+  ];
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = -46 + rnd() * 92;
+    pos[i * 3 + 1] = -10 + rnd() * 26;
+    pos[i * 3 + 2] = -6 + rnd() * (length + 70);
+    const c = dustCols[Math.floor(rnd() * dustCols.length)];
+    col[i * 3] = c.r;
+    col[i * 3 + 1] = c.g;
+    col[i * 3 + 2] = c.b;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 1.45,
+    sizeAttenuation: false,
+    vertexColors: true,
+    fog: false,
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  return pts;
+}
+
+// Stage 3: crimson-and-obsidian metallic trench walls + glowing energy conduits
+export function buildCitadelTrench(bounds, length) {
+  const group = new THREE.Group();
+  const bx = bounds.x;
+  const yMin = bounds.yMin;
+  const yMax = bounds.yMax;
+  const obsidian = flatMat(0x141a23, 0x060912, 0.2);
+  const darkSteel = flatMat(0x232b36, 0x0c1218, 0.25);
+  const crimson = flatMat(0x9f1626, 0x5c0f1c, 0.85);
+  const conduitColors = [0xff6238, 0x9ff2ff, 0xffb23a, 0x78d8ff];
+
+  const conduits = [];
+  const ribs = [];
+  const panels = [];
+  const beams = [];
+  const floorY = yMin - 0.55;
+  const span = 26;
+  const zEnd = length + 20;
+
+  for (let z = 0; z < zEnd; z += span) {
+    const zLen = Math.min(span, zEnd - z) + 1.2;
+    const zc = z + zLen / 2;
+    const segIndex = Math.floor(z / span);
+    const alt = segIndex % 2 === 0;
+
+    // Floor deck panel (obsidian / dark steel alternating)
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(bx * 2 + 3.4, 1.15, zLen), alt ? obsidian : darkSteel);
+    floor.position.set(0, floorY, zc);
+    group.add(floor);
+    panels.push(floor);
+
+    // Glowing deck seams across the floor
+    for (const s of [-1, 1]) {
+      const seamMat = new THREE.MeshBasicMaterial({
+        color: 0xff5d36, transparent: true, opacity: 0.55, fog: false
+      });
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, zLen - 1.4), seamMat);
+      seam.position.set(s * bx * 0.55, floorY + 0.68, zc);
+      group.add(seam);
+      conduits.push({
+        mesh: seam, mat: seamMat, base: 0.55, amp: 0.18,
+        phase: (segIndex * 0.77 + s * 0.3) % 6.28, kind: 'seam'
+      });
+    }
+
+    // Tall trench walls on both sides
+    for (const side of [-1, 1]) {
+      const wallMat = alt ? obsidian : darkSteel;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(1.8, 22.0, zLen), wallMat);
+      wall.position.set(side * (bx + 1.0), (yMin + yMax) / 2 + 3.0, zc);
+      group.add(wall);
+      panels.push(wall);
+
+      // Crimson trim strips upper + lower
+      const trimTop = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, zLen), crimson);
+      trimTop.position.set(side * (bx + 0.12), yMax + 2.6, zc);
+      group.add(trimTop);
+      const trimLow = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.9, zLen), crimson);
+      trimLow.position.set(side * (bx + 0.12), yMin + 0.35, zc);
+      group.add(trimLow);
+
+      // Vertical crimson rib at segment boundary
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(1.1, 19.6, 1.35), crimson);
+      rib.position.set(side * (bx - 0.35), (yMin + yMax) / 2 + 1.8, z + 0.6);
+      rib.rotation.z = side * 0.04;
+      group.add(rib);
+      ribs.push(rib);
+
+      // Glowing energy conduit strip along wall inner face (alternating crimson / cyan)
+      const conduitY = 1.0 + Math.cos(segIndex * 1.31 + side * 0.9) * 4.6;
+      const color = conduitColors[(segIndex + (side > 0 ? 1 : 0)) % conduitColors.length];
+      const cMat = new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity: 0.72, fog: false
+      });
+      const conduit = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.92, Math.max(3, zLen - 3.2)), cMat);
+      conduit.position.set(side * (bx - 0.05), conduitY, zc);
+      group.add(conduit);
+      conduits.push({
+        mesh: conduit, mat: cMat, base: 0.72, amp: 0.24,
+        phase: (segIndex * 1.7 + side * 0.8) % 6.28, kind: 'conduit'
+      });
+
+      // Glowing conduit node lamp
+      const nodeGlow = new THREE.Mesh(octaGeo, glowMat(color));
+      nodeGlow.scale.setScalar(0.34);
+      nodeGlow.position.set(side * (bx - 0.05), conduitY, z + zLen - 2.0);
+      group.add(nodeGlow);
+      conduits.push({
+        mesh: nodeGlow, mat: null, base: 0.34, amp: 0.14,
+        phase: (segIndex * 1.9 + side) % 6.28, kind: 'node'
+      });
+    }
+
+    // Overhead ceiling girder spanning the trench
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(bx * 2 + 5.0, 1.3, 1.7), alt ? darkSteel : obsidian);
+    beam.position.set(0, yMax + 2.2, z + 0.9);
+    group.add(beam);
+    beams.push(beam);
+
+    const beamTrimMat = new THREE.MeshBasicMaterial({
+      color: 0xff5d36, transparent: true, opacity: 0.5, fog: false
+    });
+    const beamTrim = new THREE.Mesh(new THREE.BoxGeometry(bx * 2 + 3.0, 0.2, 0.7), beamTrimMat);
+    beamTrim.position.set(0, yMax + 1.55, z + 0.9);
+    group.add(beamTrim);
+    conduits.push({
+      mesh: beamTrim, mat: beamTrimMat, base: 0.5, amp: 0.18,
+      phase: (segIndex * 1.1) % 6.28, kind: 'ceiling'
+    });
+  }
+
+  return { group, conduits, ribs, panels, beams, floorY };
+}
+
+// Stage 3: distant star-fortress superstructure on the horizon
+export function buildStarFortress(length, oceanY) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(0xF07E);
+  const obsidian = flatMat(0x141822, 0x05080c, 0.2, { fog: false });
+  const darkSteel = flatMat(0x232c39, 0x0b1218, 0.25, { fog: false });
+  const crimson = flatMat(0x961827, 0x5c0f1c, 0.8, { fog: false });
+  const ember = glowMat(0xff5a2c);
+  const cyan = glowMat(0x9fd8ff);
+  const baseY = oceanY - 7; // -16
+  const fz = length + 90;
+
+  // Main spire
+  const spire = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 16.0, 58, 8), obsidian);
+  spire.position.set(0, baseY + 29, fz);
+  group.add(spire);
+
+  // Crimson tier bands wrapping the spire
+  const band1 = new THREE.Mesh(new THREE.TorusGeometry(14.5, 1.6, 4, 12), crimson);
+  band1.rotation.x = Math.PI / 2;
+  band1.position.set(0, baseY + 12, fz);
+  group.add(band1);
+  const band2 = new THREE.Mesh(new THREE.TorusGeometry(10.5, 1.4, 4, 10), crimson);
+  band2.rotation.x = Math.PI / 2;
+  band2.position.set(0, baseY + 35, fz);
+  group.add(band2);
+
+  // Upper tier tower
+  const tier = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 9.0, 24, 7), darkSteel);
+  tier.position.set(0, baseY + 70, fz);
+  group.add(tier);
+
+  // Crown spires
+  const crownGeo = new THREE.ConeGeometry(4.0, 15, 6);
+  const crown = new THREE.Mesh(crownGeo, crimson);
+  crown.position.set(0, baseY + 89.5, fz);
+  group.add(crown);
+  const crown2 = new THREE.Mesh(new THREE.ConeGeometry(4.0, 15, 6), darkSteel);
+  crown2.scale.setScalar(0.72);
+  crown2.position.set(-9.5, baseY + 76.5, fz + 4);
+  group.add(crown2);
+  const crown3 = new THREE.Mesh(new THREE.ConeGeometry(4.0, 15, 6), darkSteel);
+  crown3.scale.setScalar(0.64);
+  crown3.position.set(9.5, baseY + 76, fz + 4);
+  group.add(crown3);
+
+  // Flanking bastion towers
+  const bastionDefs = [
+    { x: -27, z: fz + 18, h: 30, rBase: 8, rTop: 5, mat: darkSteel },
+    { x: 27, z: fz + 18, h: 26, rBase: 7, rTop: 4, mat: obsidian },
+    { x: -44, z: fz + 34, h: 20, rBase: 6, rTop: 3.5, mat: obsidian },
+    { x: 44, z: fz + 34, h: 22, rBase: 6.5, rTop: 3.5, mat: darkSteel },
+    { x: -58, z: fz + 42, h: 15, rBase: 5, rTop: 2.5, mat: obsidian },
+    { x: 58, z: fz + 42, h: 16, rBase: 5, rTop: 2.5, mat: darkSteel }
+  ];
+  for (const d of bastionDefs) {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(d.rTop, d.rBase, d.h, 6), d.mat);
+    tower.position.set(d.x, baseY + d.h * 0.5 + 2, d.z);
+    group.add(tower);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(d.rTop * 0.9, 7.5, 5), crimson);
+    tip.position.set(d.x, baseY + d.h + 7.75, d.z);
+    group.add(tip);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(d.rBase * 0.86, 0.9, 4, 8), crimson);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(d.x, baseY + d.h * 0.4 + 2, d.z);
+    group.add(collar);
+  }
+
+  // Superstructure fins / docking arms
+  const fins = [];
+  for (let i = 0; i < 6; i++) {
+    const fin = new THREE.Mesh(tetraGeo, i % 2 === 0 ? crimson : obsidian);
+    fin.scale.set(6.5, 3.2, 9.0);
+    const side = i % 2 === 0 ? -1 : 1;
+    fin.position.set(side * (15 + rnd() * 14), baseY + 28 + rnd() * 18, fz + 10 + rnd() * 16);
+    fin.rotation.set(rnd() * 0.5 - 0.25, rnd() * 1.2, rnd() * 0.5);
+    group.add(fin);
+    fins.push(fin);
+  }
+
+  // Glowing fortress windows / energy nodes
+  const glowNodes = [];
+  const nodeDefs = [
+    { pos: [0, baseY + 10, fz - 5], size: 1.35, mat: ember },
+    { pos: [0, baseY + 28, fz - 5], size: 1.15, mat: cyan },
+    { pos: [0, baseY + 46, fz - 5], size: 1.4, mat: ember },
+    { pos: [0, baseY + 64, fz - 5], size: 1.1, mat: cyan },
+    { pos: [0, baseY + 82, fz - 5], size: 1.55, mat: ember },
+    { pos: [-27, baseY + 18, fz + 14], size: 1.1, mat: ember },
+    { pos: [27, baseY + 16, fz + 14], size: 1.0, mat: cyan },
+    { pos: [-44, baseY + 12, fz + 30], size: 0.85, mat: ember },
+    { pos: [44, baseY + 13, fz + 30], size: 0.85, mat: cyan },
+    { pos: [-58, baseY + 9, fz + 38], size: 0.75, mat: ember },
+    { pos: [58, baseY + 9, fz + 38], size: 0.75, mat: cyan }
+  ];
+  for (let i = 0; i < nodeDefs.length; i++) {
+    const n = nodeDefs[i];
+    const mesh = new THREE.Mesh(octaGeo, n.mat);
+    mesh.scale.setScalar(n.size);
+    mesh.position.set(n.pos[0], n.pos[1], n.pos[2]);
+    group.add(mesh);
+    glowNodes.push({
+      mesh, baseScale: n.size, amp: n.size * 0.24, phase: i * 0.83
+    });
+  }
+
+  // Glowing conduit ribbons on the fortress face
+  const strips = [];
+  for (let i = 0; i < 6; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0xff6a32 : 0x9fe0ff,
+      transparent: true, opacity: 0.55, fog: false
+    });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 10, 0.35), mat);
+    strip.position.set(-24 + i * 9.6, baseY + 8 + (i % 3) * 14, fz - 8.5);
+    group.add(strip);
+    strips.push({ mesh: strip, mat, base: 0.55, amp: 0.25, phase: i * 0.9 });
+  }
+
+  return { group, spire, tier, crown, bastions: bastionDefs, fins, bands: [band1, band2], glowNodes, strips };
+}
+
+// Build the complete multi-layered backdrop for a stage key: 'bay' | 'meteor' | 'citadel'
+export function buildStageScenery(key, stage) {
+  const root = new THREE.Group();
+  const out = { root, key };
+
+  out.tunnelGuides = buildTunnelGuides(stage.bounds, stage.length);
+  root.add(out.tunnelGuides);
+
+  if (key === 'bay') {
+    // Tadpole Bay: blue/teal gradient sky dome, mountain silhouettes, clouds, islands, ocean waves
+    out.dome = buildGradientSkyDome([0x052838, 0x146a86, 0x3aa2c4, 0x8fdff4], 560, 16, 10);
+    root.add(out.dome);
+    out.oceanMesh = buildOcean(stage.length, stage.oceanY);
+    root.add(out.oceanMesh);
+    out.islands = buildIslands(stage.oceanY, stage.length);
+    root.add(out.islands);
+    out.mountains = buildMountains(stage.oceanY, stage.length);
+    root.add(out.mountains.group);
+    out.clouds = buildClouds(stage.length);
+    root.add(out.clouds.group);
+  } else if (key === 'meteor') {
+    // Meteor Belt: indigo-violet nebula skybox, ringed planet, drifting asteroids, cosmic dust
+    out.dome = buildGradientSkyDome([0x14103a, 0x26185a, 0x4b267e, 0x7a46a8, 0x9a5ec0], 560, 16, 10);
+    root.add(out.dome);
+    out.starfield = buildStarfield(680);
+    root.add(out.starfield);
+    out.planet = buildRingedPlanet(stage.length);
+    root.add(out.planet.root);
+    out.asteroidField = buildAsteroidDriftField(stage.length);
+    root.add(out.asteroidField.group);
+    out.dust = buildCosmicDust(stage.length, 300);
+    root.add(out.dust);
+  } else {
+    // Orbital Citadel: crimson/obsidian trench walls, star-fortress, glowing energy conduits
+    out.dome = buildGradientSkyDome([0x070204, 0x1c0810, 0x3a1220, 0x6b2430, 0x8f3338], 560, 16, 10);
+    root.add(out.dome);
+    out.starfield = buildStarfield(460);
+    root.add(out.starfield);
+    out.trench = buildCitadelTrench(stage.bounds, stage.length);
+    root.add(out.trench.group);
+    out.fortress = buildStarFortress(stage.length, stage.oceanY);
+    root.add(out.fortress.group);
+  }
+
+  return out;
+}
+
+export function updateStageScenery(scenery, t, dt, cameraPos) {
+  if (!scenery) return;
+
+  if (scenery.dome && cameraPos) scenery.dome.position.copy(cameraPos);
+  if (scenery.starfield) {
+    if (cameraPos) scenery.starfield.position.copy(cameraPos);
+    scenery.starfield.rotation.z = t * 0.06;
+    scenery.starfield.material.opacity = 0.84 + 0.1 * Math.sin(t * 2.1);
+  }
+
+  if (scenery.key === 'bay') {
+    if (scenery.oceanMesh) updateOcean(scenery.oceanMesh, t, 0.74);
+    if (scenery.clouds) {
+      for (const cl of scenery.clouds.clouds) {
+        cl.group.position.x = cl.baseX + Math.sin(t * 0.38 + cl.phase) * cl.drift;
+        cl.group.position.y = cl.baseY + Math.sin(t * 0.62 + cl.phase * 1.3) * cl.bob;
+        cl.group.position.z = cl.baseZ + Math.cos(t * 0.21 + cl.phase * 0.8) * 2.2;
+        cl.group.rotation.z = Math.sin(t * 0.5 + cl.phase) * 0.12;
+        cl.group.rotation.y = Math.cos(t * 0.3 + cl.phase) * 0.08;
+      }
+    }
+  } else if (scenery.key === 'meteor') {
+    const pl = scenery.planet;
+    if (pl) {
+      pl.sphere.rotation.y = 0.35 + t * 0.22;
+      pl.equator.rotation.z = t * 0.12;
+      pl.rings[0].rotation.x = 0.42 + Math.sin(t * 0.18) * 0.05;
+      pl.rings[1].rotation.x = 0.42 + Math.sin(t * 0.22 + 0.7) * 0.06;
+      pl.root.position.y = 32 + Math.sin(t * 0.4) * 1.4;
+      pl.moon.position.x = 12 + Math.sin(t * 0.5) * 3.5;
+      pl.moon.position.y = 6 + Math.cos(t * 0.5) * 2.2;
+      pl.moon.rotation.z += dt * 0.8;
+    }
+    if (scenery.asteroidField) {
+      for (const cl of scenery.asteroidField.clusters) {
+        cl.group.position.x = cl.baseX + Math.sin(t * 0.29 + cl.phase) * cl.driftX;
+        cl.group.position.y = cl.baseY + Math.sin(t * 0.21 + cl.phase * 1.4) * cl.driftY;
+        cl.group.position.z = cl.baseZ + Math.cos(t * 0.17 + cl.phase * 0.7) * cl.driftZ;
+        cl.group.rotation.y += dt * cl.spin;
+        cl.group.rotation.z += dt * cl.spin * 0.4;
+      }
+    }
+    const dust = scenery.dust;
+    if (dust) {
+      dust.position.x = Math.sin(t * 0.26) * 1.6;
+      dust.position.z = Math.cos(t * 0.19) * 2.1;
+      dust.rotation.z = Math.sin(t * 0.13) * 0.06;
+      dust.material.opacity = 0.78 + 0.16 * Math.sin(t * 1.7);
+    }
+  } else {
+    const trench = scenery.trench;
+    if (trench) {
+      for (const c of trench.conduits) {
+        if (c.kind === 'node') {
+          c.mesh.scale.setScalar(c.base + c.amp * Math.sin(t * 2.7 + c.phase));
+        } else if (c.mat) {
+          c.mat.opacity = clamp01(c.base + c.amp * Math.sin(t * 2.3 + c.phase));
+        }
+      }
+    }
+    const fortress = scenery.fortress;
+    if (fortress) {
+      for (const g of fortress.glowNodes) {
+        g.mesh.scale.setScalar(g.baseScale + g.amp * Math.sin(t * 3.1 + g.phase));
+      }
+      for (const st of fortress.strips) {
+        st.mat.opacity = clamp01(st.base + st.amp * Math.sin(t * 2.6 + st.phase));
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// STAGE 2 BOSS: CRUSHER CORE — rotating octagonal rock-and-steel Asteroid
+// Dreadnought with 8 spinning armor plates orbiting a central laser reactor.
+// ---------------------------------------------------------------------------
+export function buildCrusherCore() {
+  const root = new THREE.Group();
+  const rockMat = flatMat(0x3d4658, 0x161b25, 0.2);
+  const darkRockMat = flatMat(0x27303e, 0x0f1218, 0.16);
+  const steelMat = flatMat(0x4a5a6f, 0x152030, 0.35);
+  const plateSteel = flatMat(0x5b6b84, 0x1b2b3d, 0.45);
+  const crimsonMat = flatMat(0xb62531, 0x6f1420, 0.82);
+  const reactorMat = flatMat(0x4c1b26, 0x2a0e15, 0.55);
+  const reactorGlowMat = glowMat(0xff7b3a);
+  const engineGlowMat = glowMat(0xff512a);
+
+  // Rotating octagonal rock-and-steel station body (octagonal prism axis along Z)
+  const hullSpin = new THREE.Group();
+  const octGeo = new THREE.CylinderGeometry(7.4, 8.2, 7.2, 8);
+  octGeo.rotateX(Math.PI / 2);
+  const hull = new THREE.Mesh(octGeo, rockMat);
+  hull.position.set(0, 0.1, 0.5);
+  hullSpin.add(hull);
+
+  // Steel octagonal rim facing the player
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(7.8, 1.4, 4, 8), steelMat);
+  rim.position.set(0, 0.1, -1.7);
+  hullSpin.add(rim);
+
+  // Crimson armor bands bolted around the hull sides/rear
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const plate = new THREE.Mesh(tetraGeo, i % 2 === 0 ? crimsonMat : darkRockMat);
+    plate.scale.set(1.9, 1.25, 2.4);
+    plate.position.set(Math.cos(a) * 6.3, Math.sin(a) * 4.6, 3.0 + i * 0.18);
+    plate.rotation.set(0.3, a, a * 0.5);
+    hullSpin.add(plate);
+  }
+
+  // Rear thrusters
+  const engines = [];
+  for (const sx of [-3.0, 3.0]) {
+    const nozzle = new THREE.Mesh(conePlusZ(0.9, 2.8, 4), crimsonMat);
+    nozzle.position.set(sx, -0.3, 5.0);
+    hullSpin.add(nozzle);
+    const g = new THREE.Mesh(octaGeo, engineGlowMat);
+    g.scale.setScalar(0.5);
+    g.position.set(sx, -0.3, 6.6);
+    hullSpin.add(g);
+    engines.push(g);
+  }
+  root.add(hullSpin);
+
+  // Spinning armor plate ring orbiting the central reactor
+  const plateRing = new THREE.Group();
+  plateRing.position.set(0, 0, -3.9);
+  const plates = [];
+  const plateGeos = [tetraGeo, octaGeo];
+  for (let i = 0; i < 8; i++) {
+    const node = new THREE.Group();
+    const baseAngle = (i / 8) * Math.PI * 2;
+    const radius = 5.4;
+    node.position.set(Math.cos(baseAngle) * radius, Math.sin(baseAngle) * radius, 0);
+    const mesh = new THREE.Mesh(plateGeos[i % 2], i % 2 === 0 ? darkRockMat : plateSteel);
+    mesh.scale.set(1.75, 1.55, 3.3);
+    mesh.position.set(0, 0, -0.7);
+    mesh.rotation.set(0.2 + i * 0.27, i * 0.45, 0.35);
+    node.add(mesh);
+    const stud = new THREE.Mesh(octaGeo, crimsonMat);
+    stud.scale.setScalar(0.5);
+    stud.position.set(0, 0, -1.35);
+    node.add(stud);
+    const glow = new THREE.Mesh(icoGeo, glowMat(0xff8c34));
+    glow.scale.setScalar(0.28);
+    glow.position.set(0, 0, -1.75);
+    node.add(glow);
+    plateRing.add(node);
+    plates.push({ node, mesh, stud, glow, baseAngle, radius, zOffset: -3.9 });
+  }
+  root.add(plateRing);
+
+  // Central laser reactor core (shielded until plates are blasted off)
+  const reactorNode = new THREE.Group();
+  reactorNode.position.set(0, 0, -5.4);
+  const reactorMesh = new THREE.Mesh(octaGeo, reactorMat);
+  reactorMesh.scale.setScalar(1.75);
+  reactorNode.add(reactorMesh);
+  const shell = new THREE.Mesh(tetraGeo, glowMat(0x5a2232, { transparent: true, opacity: 0.22 }));
+  shell.scale.setScalar(2.55);
+  reactorNode.add(shell);
+  const glow = new THREE.Mesh(icoGeo, reactorGlowMat);
+  glow.scale.setScalar(0.95);
+  glow.position.set(0, 0, -0.35);
+  glow.visible = false;
+  reactorNode.add(glow);
+  const reactorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.75, 0.2, 3, 8),
+    glowMat(0xff7c38, { transparent: true, opacity: 0.65 })
+  );
+  reactorRing.position.set(0, 0, -1.7);
+  reactorRing.visible = false;
+  reactorNode.add(reactorRing);
+  root.add(reactorNode);
+
+  return {
+    root, hullSpin, hull, rim, plateRing, plates,
+    reactorNode, reactorMesh, shell, glow, reactorRing, reactorMat, engines
+  };
+}
+
+// ---------------------------------------------------------------------------
+// STAGE 3 BOSS: EMPEROR CROAK FLAGSHIP — heavy twin-hulled command cruiser with
+// fighter bay hatches, reactor cores and plasma beam emitters.
+// ---------------------------------------------------------------------------
+export function buildEmperorCroakFlagship() {
+  const root = new THREE.Group();
+  const obsidian = flatMat(0x1c222c, 0x071018, 0.25);
+  const steel = flatMat(0x39485c, 0x121d2a, 0.4);
+  const crimson = flatMat(0xba2231, 0x6e1220, 0.78);
+  const imperial = flatMat(0x1ed88d, 0x0b4b29, 0.5);
+  const engineGlowMat = glowMat(0xff5e32);
+  const hatchGlowMat = glowMat(0xd6ff6c);
+  const reactorGlowMat = glowMat(0xff8a35);
+  const plasmaGlowMat = glowMat(0xff8a35);
+  const reactorMat = flatMat(0x2d4b5e, 0x174b3a, 0.5);
+
+  // --- Twin hulls ---
+  const hullL = new THREE.Group();
+  hullL.position.set(-7.6, 0.2, 0.4);
+  const hullLBody = new THREE.Mesh(octaGeo, obsidian);
+  hullLBody.scale.set(4.6, 3.2, 9.2);
+  hullL.add(hullLBody);
+  const hullLPlates = [];
+  const plateDefsL = [
+    { pos: [0, 1.7, -3.8], scale: [2.2, 0.7, 2.6] },
+    { pos: [-2.9, 0.4, -1.2], scale: [1.6, 0.65, 2.4] },
+    { pos: [0, -1.8, 2.4], scale: [1.7, 0.6, 1.9] }
+  ];
+  for (const p of plateDefsL) {
+    const m = new THREE.Mesh(tetraGeo, crimson);
+    m.scale.set(...p.scale);
+    m.position.set(...p.pos);
+    hullL.add(m);
+    hullLPlates.push(m);
+  }
+  root.add(hullL);
+
+  const hullR = new THREE.Group();
+  hullR.position.set(7.6, 0.2, 0.4);
+  const hullRBody = new THREE.Mesh(octaGeo, obsidian);
+  hullRBody.scale.set(4.6, 3.2, 9.2);
+  hullR.add(hullRBody);
+  const hullRPlates = [];
+  const plateDefsR = [
+    { pos: [0, 1.7, -3.8], scale: [2.2, 0.7, 2.6] },
+    { pos: [2.9, 0.4, -1.2], scale: [1.6, 0.65, 2.4] },
+    { pos: [0, -1.8, 2.4], scale: [1.7, 0.6, 1.9] }
+  ];
+  for (const p of plateDefsR) {
+    const m = new THREE.Mesh(tetraGeo, crimson);
+    m.scale.set(...p.scale);
+    m.position.set(...p.pos);
+    hullR.add(m);
+    hullRPlates.push(m);
+  }
+  root.add(hullR);
+
+  // --- Central bridge spine + command tower ---
+  const bridge = new THREE.Group();
+  bridge.position.set(0, 0.3, 0.2);
+  const spine = new THREE.Mesh(octaGeo, steel);
+  spine.scale.set(3.4, 2.9, 8.7);
+  bridge.add(spine);
+  // Imperial frog crest glowing on the spine front
+  const crestMat = glowMat(0x9eff88);
+  const crest = new THREE.Mesh(octaGeo, crestMat);
+  crest.scale.setScalar(0.95);
+  crest.position.set(0, 0.9, -4.2);
+  bridge.add(crest);
+  // Command spire tower
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.8, 5.8, 6), obsidian);
+  tower.position.set(0, 3.2, 1.0);
+  bridge.add(tower);
+  const towerCrown = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4.2, 4), crimson);
+  towerCrown.position.set(0, 8.3, 1.0);
+  bridge.add(towerCrown);
+  root.add(bridge);
+
+  // --- Rear engines on both hulls ---
+  const engines = [];
+  for (const hullGrp of [hullL, hullR]) {
+    const nozzle = new THREE.Mesh(conePlusZ(0.9, 2.8, 4), crimson);
+    nozzle.position.set(0, -0.6, 8.6);
+    hullGrp.add(nozzle);
+    const g = new THREE.Mesh(octaGeo, engineGlowMat);
+    g.scale.setScalar(0.52);
+    g.position.set(0, -0.6, 10.2);
+    hullGrp.add(g);
+    engines.push(g);
+  }
+
+  // --- Fighter bay hatches (destructible; launch interceptors) ---
+  const hatchDefs = [
+    { x: -6.8, y: 2.1, z: -7.4 },
+    { x: -6.8, y: -2.2, z: -7.4 },
+    { x: 6.8, y: 2.1, z: -7.4 },
+    { x: 6.8, y: -2.2, z: -7.4 }
+  ];
+  const hatches = [];
+  for (const hd of hatchDefs) {
+    const node = new THREE.Group();
+    node.position.set(hd.x, hd.y, hd.z);
+    const frame = new THREE.Mesh(octaGeo, obsidian);
+    frame.scale.set(2.4, 1.5, 0.9);
+    node.add(frame);
+    const door = new THREE.Mesh(tetraGeo, crimson);
+    door.scale.set(1.6, 1.2, 0.85);
+    door.position.set(0, 0, -0.65);
+    node.add(door);
+    const glow = new THREE.Mesh(octaGeo, hatchGlowMat);
+    glow.scale.setScalar(0.5);
+    glow.position.set(0, 0, -1.25);
+    node.add(glow);
+    const bayRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.14, 3, 6),
+      glowMat(0xd6ff6c, { transparent: true, opacity: 0.55 })
+    );
+    bayRing.position.set(0, 0, -1.2);
+    node.add(bayRing);
+    root.add(node);
+    hatches.push({ node, frame, door, glow, bayRing, def: hd });
+  }
+
+  // --- Reactor cores (shielded phase 1; exposed phase 2; meltdown phase 3) ---
+  const coreDefs = [
+    { x: 0, y: 0.7, z: -8.4 },
+    { x: -3.7, y: -0.5, z: -7.8 },
+    { x: 3.7, y: -0.5, z: -7.8 }
+  ];
+  const cores = [];
+  for (const cd of coreDefs) {
+    const node = new THREE.Group();
+    node.position.set(cd.x, cd.y, cd.z);
+    const mesh = new THREE.Mesh(octaGeo, reactorMat);
+    mesh.scale.setScalar(1.5);
+    node.add(mesh);
+    const shell = new THREE.Mesh(tetraGeo, glowMat(0x264657, { transparent: true, opacity: 0.2 }));
+    shell.scale.setScalar(2.2);
+    node.add(shell);
+    const glow = new THREE.Mesh(icoGeo, reactorGlowMat);
+    glow.scale.setScalar(0.85);
+    glow.position.set(0, 0, -0.3);
+    glow.visible = false;
+    node.add(glow);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.1, 0.17, 3, 8),
+      glowMat(0xff8a35, { transparent: true, opacity: 0.6 })
+    );
+    ring.position.set(0, 0, -1.2);
+    ring.visible = false;
+    node.add(ring);
+    root.add(node);
+    cores.push({ node, mesh, shell, glow, ring, mat: reactorMat, def: cd });
+  }
+
+  // --- Sweeping plasma beam emitter nodes ---
+  const emitterDefs = [
+    { x: 0, y: 2.2, z: -8.6 },
+    { x: -5.3, y: 0.8, z: -8.0 },
+    { x: 5.3, y: 0.8, z: -8.0 }
+  ];
+  const emitters = [];
+  for (const ed of emitterDefs) {
+    const node = new THREE.Group();
+    node.position.set(ed.x, ed.y, ed.z);
+    const glow = new THREE.Mesh(octaGeo, plasmaGlowMat);
+    glow.scale.setScalar(0.72);
+    node.add(glow);
+    const emitterRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.8, 0.14, 3, 6),
+      glowMat(0xff8a35, { transparent: true, opacity: 0.65 })
+    );
+    emitterRing.position.set(0, 0, -0.4);
+    node.add(emitterRing);
+    root.add(node);
+    emitters.push({ node, glow, emitterRing, def: ed });
+  }
+
+  // Imperial dorsal fins / hull accents
+  for (const hullGrp of [hullL, hullR]) {
+    for (let i = 0; i < 2; i++) {
+      const fin = new THREE.Mesh(tetraGeo, imperial);
+      fin.scale.set(1.2, 0.5, 2.4);
+      fin.position.set((i === 0 ? -2.8 : 2.8), 1.45, 2.6 + i * 0.8);
+      fin.rotation.set(0.15, 0.45 * (i === 0 ? -1 : 1), 0.25);
+      hullGrp.add(fin);
+    }
+  }
+
+  return {
+    root, hullL, hullR, hullLBody, hullRBody, hullLPlates, hullRPlates,
+    bridge, spine, tower, towerCrown, crest, crestMat,
+    engines, hatches, hatchGlowMat, cores, emitters, plasmaGlowMat
+  };
+}
+
+// ---------------------------------------------------------------------------
+// EMPEROR CROAK INTERCEPTOR — elite obsidian/green fighter launched from hatches
+// (same interface as buildBogey so updateBogeys / killBogey handle it seamlessly)
+// ---------------------------------------------------------------------------
+export function buildInterceptor() {
+  const group = new THREE.Group();
+  const obsidian = flatMat(0x1e2634, 0x091018, 0.22);
+  const crimson = flatMat(0xd02a39, 0x7c1020, 0.7);
+  const imperialGreen = flatMat(0x38c95c, 0x1c5b30, 0.55);
+  const glowGreen = glowMat(0x96ff74);
+
+  const hull = new THREE.Mesh(octaGeo, obsidian);
+  hull.scale.set(0.82, 0.52, 2.0);
+  group.add(hull);
+
+  const wingL = new THREE.Mesh(tetraGeo, crimson);
+  wingL.scale.set(1.5, 0.24, 1.15);
+  wingL.position.set(-1.2, 0.12, -0.8);
+  wingL.rotation.x = 0.22;
+  const wingR = new THREE.Mesh(tetraGeo, crimson);
+  wingR.scale.set(1.5, 0.24, 1.15);
+  wingR.position.set(1.2, 0.12, -0.8);
+  wingR.rotation.x = -0.22;
+  group.add(wingL, wingR);
+
+  // Imperial green nose stripes
+  const stripeL = new THREE.Mesh(tetraGeo, imperialGreen);
+  stripeL.scale.set(0.3, 0.22, 0.9);
+  stripeL.position.set(-0.45, 0.25, 1.05);
+  const stripeR = new THREE.Mesh(tetraGeo, imperialGreen);
+  stripeR.scale.set(0.3, 0.22, 0.9);
+  stripeR.position.set(0.45, 0.25, 1.05);
+  group.add(stripeL, stripeR);
+
+  const eye = new THREE.Mesh(octaGeo, glowGreen);
+  eye.scale.setScalar(0.3);
+  eye.position.set(0, 0.3, 0.9);
+  group.add(eye);
+
+  const engine = new THREE.Mesh(octaGeo, glowGreen);
+  engine.scale.setScalar(0.26);
+  engine.position.set(0, -0.12, -1.9);
+  group.add(engine);
+
+  // Twin tail fins
+  const tailL = new THREE.Mesh(tetraGeo, crimson);
+  tailL.scale.set(0.35, 0.45, 0.7);
+  tailL.position.set(-0.42, 0.22, -1.45);
+  const tailR = new THREE.Mesh(tetraGeo, crimson);
+  tailR.scale.set(0.35, 0.45, 0.7);
+  tailR.position.set(0.42, 0.22, -1.45);
+  group.add(tailL, tailR);
+
+  return { group, hull, wingL, wingR, eye, engine };
+}

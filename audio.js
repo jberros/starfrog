@@ -1,27 +1,211 @@
 // audio.js — self-contained Web Audio 16-bit chiptune synthesizer for STARFROG.
-// Zero samples / zero dependencies: oscillator + noise based bassline & melody loop
-// plus retro SFX (lasers, barrel roll, ring chime, Nova Bomb, radio voice blips).
-
-const STEP = 0.10; // sixteenth-note grid @ 150 BPM
-const LOOP_STEPS = 32;
+// Zero samples / zero dependencies: oscillator + noise based bassline & melody loops
+// for every stage, a dedicated Boss Battle theme, a Stage Intro fanfare, plus retro SFX
+// (lasers, barrel roll, ring chime, Nova Bomb, radio voice blips).
 
 const MIDI = m => 440 * Math.pow(2, (m - 69) / 12);
 
-// Bassline: 16 eighth notes (A minor swagger)
-const BASS = [
-  45, 45, 52, 57,
-  45, 45, 50, 57,
-  48, 48, 52, 55,
-  50, 50, 57, 52
-];
+// ---------------------------------------------------------------------------
+// Per-stage chiptune tracks (32 sixteenth-note steps unless noted)
+// bass is indexed on bassRate steps; lead / arp are indexed per step (null = rest).
+// ---------------------------------------------------------------------------
+const TRACKS = {
+  // Stage Intro fanfare — bright, punchy formation-up theme (16-step loop)
+  intro: {
+    key: 'intro',
+    step: 0.105,
+    loopSteps: 16,
+    bassRate: 2,
+    bass: [48, 52, 55, 60, 48, 52, 57, 60],
+    bassType: 'square',
+    bassDur: 1.8,
+    bassGain: 0.13,
+    lead: [72, 76, 79, 84, 88, 84, 79, 76, 77, 81, 84, 89, 88, 84, 81, 77],
+    leadType: 'square',
+    leadDur: 0.82,
+    leadGain: 0.12,
+    arp: [76, 81, 84, 88, 84, 81, 76, null, 79, 84, 88, 93, 91, 88, 84, 79],
+    arpType: 'triangle',
+    arpDur: 0.6,
+    arpGain: 0.07,
+    kickEvery: 8,
+    snareEvery: 8,
+    snareOffset: 4,
+    hatEvery: 2,
+    hatOffset: 1,
+    kickGain: 0.19
+  },
 
-// Lead melody: 32 sixteenth-note steps (null = rest)
-const MELODY = [
-  69, 72, 76, 74, null, 76, 79, null,
-  76, 74, 79, 81, null, 79, 76, null,
-  72, 76, 81, 79, null, 76, 74, null,
-  71, 74, 76, 72, 69, null, 72, null
-];
+  // Stage 1 Tadpole Bay — upbeat space-adventure synth anthem:
+  // driving cosmic arpeggios + brassy square lead over a square bassline.
+  stage1: {
+    key: 'stage1',
+    step: 0.10,
+    loopSteps: 32,
+    bassRate: 2,
+    bass: [
+      48, 48, 55, 52,
+      48, 48, 57, 52,
+      50, 50, 55, 57,
+      52, 52, 60, 55
+    ],
+    bassType: 'square',
+    bassDur: 1.9,
+    bassGain: 0.14,
+    lead: [
+      72, 76, 79, 84, null, 79, 76, 72,
+      74, 77, 81, 86, null, 81, 79, 74,
+      76, 79, 84, 88, null, 88, 84, 79,
+      79, 84, 88, 91, null, 88, 84, 79
+    ],
+    leadType: 'square',
+    leadDur: 0.86,
+    leadGain: 0.115,
+    arp: [
+      76, 79, 84, 88, 84, 79, 76, null,
+      77, 81, 86, 89, 86, 81, 77, null,
+      79, 81, 86, 91, 88, 86, 81, 79,
+      81, 84, 88, 93, null, 91, 88, 84
+    ],
+    arpType: 'triangle',
+    arpDur: 0.58,
+    arpGain: 0.075,
+    kickEvery: 8,
+    snareEvery: 8,
+    snareOffset: 4,
+    hatEvery: 2,
+    hatOffset: 1,
+    kickGain: 0.19
+  },
+
+  // Stage 2 Meteor Belt — atmospheric, mysterious space synth groove:
+  // deep sine bass pulses, sparse eerie triangle lead + minor arpeggios.
+  stage2: {
+    key: 'stage2',
+    step: 0.125,
+    loopSteps: 32,
+    bassRate: 4,
+    bass: [40, 40, 47, 45, 40, 40, 43, 48],
+    bassType: 'sine',
+    bassDur: 2.4,
+    bassGain: 0.19,
+    lead: [
+      76, null, null, 79, null, 81, null, null,
+      76, 74, null, 71, null, 72, null, null,
+      79, null, null, 76, null, 74, 72, null,
+      69, null, 67, null, 64, null, null, null
+    ],
+    leadType: 'triangle',
+    leadDur: 1.25,
+    leadGain: 0.105,
+    arp: [
+      64, 67, 71, 76, 71, 67, 64, null,
+      65, 69, 72, 77, 72, 69, 65, null,
+      64, 68, 71, 76, null, 76, 71, 68,
+      63, 67, 70, 75, null, 75, 70, 67
+    ],
+    arpType: 'triangle',
+    arpDur: 0.7,
+    arpGain: 0.07,
+    kickEvery: 16,
+    snareEvery: 16,
+    snareOffset: 8,
+    hatEvery: 4,
+    hatOffset: 1,
+    kickGain: 0.16,
+    snareGain: 0.13,
+    hatGain: 0.035
+  },
+
+  // Stage 3 Orbital Citadel — tense, fast-paced minor-key sci-fi assault.
+  stage3: {
+    key: 'stage3',
+    step: 0.085,
+    loopSteps: 32,
+    bassRate: 2,
+    bass: [
+      40, 40, 45, 47,
+      40, 40, 43, 48,
+      41, 41, 46, 48,
+      40, 40, 45, 47
+    ],
+    bassType: 'square',
+    bassDur: 1.65,
+    bassGain: 0.125,
+    lead: [
+      64, 64, 67, 71, 72, 71, 67, 64,
+      65, 65, 69, 73, 74, 73, 69, 65,
+      67, 67, 70, 75, 76, 75, 70, 67,
+      69, 71, 72, 76, 77, 76, 74, 72
+    ],
+    leadType: 'square',
+    leadDur: 0.78,
+    leadGain: 0.12,
+    arp: [
+      76, 79, 84, null, 84, 79, 76, null,
+      77, 81, 86, null, 86, 81, 77, null,
+      79, 82, 86, null, 89, 86, 82, 79,
+      81, 84, 88, null, 91, 88, 84, 81
+    ],
+    arpType: 'square',
+    arpDur: 0.55,
+    arpGain: 0.055,
+    kickEvery: 4,
+    snareEvery: 8,
+    snareOffset: 2,
+    hatEvery: 2,
+    hatOffset: 1,
+    kickGain: 0.21
+  },
+
+  // Boss Battle — urgent, heavy rhythm shift automatically engaged on boss arrival.
+  boss: {
+    key: 'boss',
+    step: 0.075,
+    loopSteps: 32,
+    bassRate: 2,
+    bass: [
+      40, 40, 41, 41, 40, 40, 43, 43,
+      40, 40, 41, 41, 40, 40, 45, 46
+    ],
+    bassType: 'square',
+    bassDur: 1.7,
+    bassGain: 0.16,
+    lead: [
+      64, 67, 71, 76, 75, 71, 67, 64,
+      65, 69, 73, 77, 76, 73, 69, 65,
+      64, 67, 71, 76, 79, 76, 71, 67,
+      69, 73, 77, 79, 78, 76, 73, 69
+    ],
+    leadType: 'square',
+    leadDur: 0.8,
+    leadGain: 0.14,
+    arp: [
+      76, 76, 79, 84, 83, 79, 76, null,
+      77, 77, 81, 86, 85, 81, 77, null,
+      79, 79, 82, 88, 87, 86, 82, null,
+      81, 81, 84, 89, null, 88, 84, 79
+    ],
+    arpType: 'square',
+    arpDur: 0.55,
+    arpGain: 0.075,
+    kickEvery: 4,
+    snareEvery: 4,
+    snareOffset: 2,
+    hatEvery: 2,
+    hatOffset: 1,
+    kickGain: 0.26,
+    snareGain: 0.2,
+    hatGain: 0.05
+  }
+};
+
+// Stage Intro fanfare flourishes (played when a stage intro cutscene begins)
+const INTRO_FANFARE = {
+  stage1: { notes: [523, 659, 784, 988, 1046, 1318, 1568, 2094], spacing: 0.09, dur: 0.14, type: 'triangle', gain: 0.16 },
+  stage2: { notes: [392, 494, 587, 659, 698, 784, 880, 988], spacing: 0.11, dur: 0.17, type: 'triangle', gain: 0.15 },
+  stage3: { notes: [784, 698, 622, 587, 523, 466, 415, 392], spacing: 0.085, dur: 0.14, type: 'square', gain: 0.15 }
+};
 
 export class AudioEngine {
   constructor() {
@@ -32,6 +216,8 @@ export class AudioEngine {
     this.musicTimer = null;
     this.stepIdx = 0;
     this.nextNoteTime = 0;
+    this.track = TRACKS.stage1;
+    this.trackKey = 'stage1';
   }
 
   init() {
@@ -137,7 +323,7 @@ export class AudioEngine {
     this._noise(this.ctx.currentTime + delay, dur, gain);
   }
 
-  _kick(when) {
+  _kick(when, gain = 0.19) {
     const ctx = this.ctx;
     if (!ctx) return;
     const o = ctx.createOscillator();
@@ -146,7 +332,7 @@ export class AudioEngine {
     o.frequency.exponentialRampToValueAtTime(46, when + 0.18);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, when);
-    g.gain.linearRampToValueAtTime(0.19, when + 0.01);
+    g.gain.linearRampToValueAtTime(gain, when + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, when + 0.2);
     o.connect(g);
     g.connect(this.master);
@@ -155,14 +341,20 @@ export class AudioEngine {
   }
 
   // -------------------------------------------------------------------------
-  // Chiptune bassline / melody loop (SNES-style square bass + triangle lead)
+  // Per-stage chiptune music scheduling
   // -------------------------------------------------------------------------
-  startMusic() {
+  startMusic(trackKey = 'stage1') {
+    this.setMusicTrack(trackKey);
+  }
+
+  setMusicTrack(trackKey = 'stage1') {
+    const track = TRACKS[trackKey] || TRACKS.stage1;
+    this.track = track;
+    this.trackKey = track.key || trackKey;
     if (!this.ctx) return;
-    if (this.musicTimer) return;
     this.stepIdx = 0;
     this.nextNoteTime = this.ctx.currentTime + 0.08;
-    this.musicTimer = setInterval(() => this._tick(), 45);
+    if (!this.musicTimer) this.musicTimer = setInterval(() => this._tick(), 45);
   }
 
   stopMusic() {
@@ -175,32 +367,37 @@ export class AudioEngine {
   _tick() {
     const ctx = this.ctx;
     if (!ctx) return;
+    const tr = this.track;
     const horizon = ctx.currentTime + 0.34;
     while (this.nextNoteTime < horizon) {
-      if (!this.muted) this._scheduleStep(this.stepIdx, this.nextNoteTime);
-      this.nextNoteTime += STEP;
-      this.stepIdx = (this.stepIdx + 1) % LOOP_STEPS;
+      if (!this.muted) this._scheduleStep(this.stepIdx, this.nextNoteTime, tr);
+      this.nextNoteTime += tr.step;
+      this.stepIdx = (this.stepIdx + 1) % tr.loopSteps;
     }
   }
 
-  _scheduleStep(step, when) {
-    // square-wave bass on eighth notes
-    if (step % 2 === 0) {
-      const note = BASS[step / 2];
-      if (note != null) this._note(MIDI(note), when, STEP * 1.9, 'square', 0.14);
+  _scheduleStep(step, when, tr = this.track) {
+    // Bass layer (square brassy bass / deep sine pulses depending on the stage)
+    if (tr.bassRate > 0 && step % tr.bassRate === 0) {
+      const note = tr.bass[Math.floor(step / tr.bassRate)];
+      if (note != null) this._note(MIDI(note), when, tr.step * tr.bassDur, tr.bassType, tr.bassGain);
     }
-    // triangle-wave lead melody on 16th-note grid
-    const lead = MELODY[step];
-    if (lead != null) {
-      this._note(MIDI(lead), when, STEP * 0.85, 'triangle', 0.105);
-    }
-    // retro drum kit: kick (1 & 3), snare (2 & 4), hat on odd steps
-    if (step % 8 === 0) this._kick(when);
-    if (step % 8 === 4) {
-      this._noise(when, 0.12, 0.16);
+    // Lead melody
+    const lead = tr.lead[step];
+    if (lead != null) this._note(MIDI(lead), when, tr.step * tr.leadDur, tr.leadType, tr.leadGain);
+    // Cosmic arpeggio layer
+    const arp = tr.arp ? tr.arp[step] : null;
+    if (arp != null) this._note(MIDI(arp), when, tr.step * tr.arpDur, tr.arpType, tr.arpGain);
+
+    // Retro drum kit per-track patterns
+    if (tr.kickEvery && step % tr.kickEvery === 0) this._kick(when, tr.kickGain || 0.19);
+    if (tr.snareEvery && step % tr.snareEvery === (tr.snareOffset || 0)) {
+      this._noise(when, 0.12, tr.snareGain || 0.16);
       this._note(190, when, 0.05, 'square', 0.05);
     }
-    if (step % 2 === 1) this._noise(when, 0.04, 0.045);
+    if (tr.hatEvery && step % tr.hatEvery === (tr.hatOffset || 1)) {
+      this._noise(when, 0.04, tr.hatGain || 0.045);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -211,6 +408,24 @@ export class AudioEngine {
     [659, 784, 1046, 1318].forEach((f, i) =>
       this._noteNow(f, 0.12, 'triangle', 0.15, i * 0.08));
     this._sweep(120, 240, 0.25, 'square', 0.10);
+  }
+
+  playIntroFanfare(stageKey = 'stage1') {
+    if (!this._sfxReady()) return;
+    const fan = INTRO_FANFARE[stageKey] || INTRO_FANFARE.stage1;
+    fan.notes.forEach((f, i) =>
+      this._noteNow(f, fan.dur, fan.type, fan.gain, i * fan.spacing));
+    // Brassy square chord lift under the fanfare
+    [MIDI(48), MIDI(55), MIDI(60)].forEach((f, i) =>
+      this._noteNow(f, 0.28, 'square', 0.11, i * 0.06));
+    this._sweep(140, 480, 0.32, 'square', 0.09, fan.notes.length * fan.spacing * 0.6);
+  }
+
+  bossBeam() {
+    if (!this._sfxReady()) return;
+    this._sweep(140, 1080, 0.38, 'square', 0.20);
+    this._noiseNow(0.35, 0.20);
+    this._sweep(900, 110, 0.35, 'triangle', 0.12, 0.2);
   }
 
   laser(level = 1) {

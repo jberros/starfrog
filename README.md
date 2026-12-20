@@ -3,13 +3,14 @@
 **Play live:** https://jberros.github.io/starfrog/
 
 A complete, playable 3D rail-shooter web game inspired by the 1993 SNES classic **Star Fox**.
-Fly the **Ribbit-Wing** down the Tadpole Bay corridor, blast crimson bogey squadrons and ground
-turrets, collect power-up rings, and bring down the carrier dreadnought **The Iron Heron**.
+Fly the **Ribbit-Wing** through a three-stage campaign — Tadpole Bay, Meteor Belt and Orbital
+Citadel — blast crimson bogey squadrons and ground turrets, collect power-up rings, and bring down
+three unique dreadnoughts: **The Iron Heron**, **Crusher Core** and the **Emperor Croak Flagship**.
 
 Zero build step: Three.js loads as an ES module via an `<script type="importmap">` CDN map,
-and every asset (ship, enemies, boss, ocean, gates, rings, starfield, portraits) is generated
-procedurally in code with flat-shaded, low-poly geometry and crisp vertex/face colors for an
-authentic 16-bit Super FX chip look.
+and every asset (ship, wingmen, enemies, bosses, stage backgrounds, gates, rings, starfields,
+portraits) is generated procedurally in code with flat-shaded, low-poly geometry and crisp
+vertex/face colors for an authentic 16-bit Super FX chip look.
 
 ---
 
@@ -38,12 +39,24 @@ Tip: `E` powers Boost on a single hold; pressing `E` twice quickly triggers a ba
 - **Geometric gates**: cross the gate plane inside the ring opening to score a gate bonus and
   keep the hit multiplier rolling.
 
+### Cinematic stage intro cutscene (before every level)
+
+Every stage opens with a 3.5-second fly-in cutscene before controls unlock:
+
+- The Ribbit-Wing and all three wingmen — **Slippy**, **Toadsworth** and **Lily** — sweep in from
+  scattered flight positions and assemble into formation while the camera arcs around from a
+  dramatic front-quarter angle.
+- A bold SNES-style banner overlay announces **STAGE 1 — TADPOLE BAY**,
+  **STAGE 2 — METEOR BELT** or **STAGE 3 — ORBITAL CITADEL**, alongside an animated wingman radio
+  callout (e.g. "All ships check in! Entering Tadpole Bay!") with typewriter text and portrait.
+- The camera then swings smoothly behind the Ribbit-Wing as the banner fades and controls go live.
+
 ### Stage 1 — Tadpole Bay → Boss: The Iron Heron
 
-- **World**: animated low-poly ocean waves, geometric gates, space mines, crimson bogey squadrons,
-  ground turrets on the ocean floor, Gold Fly Rings and Laser Upgrade Rings, plus tall segmented
-  obelisk towers along the corridor that tilt and topple across the flight path when shot or
-  approached, and shootable rock clusters that shatter into spinning debris.
+- **World**: blue/teal gradient sky dome, distant low-poly mountain silhouettes, drifting cloud
+  polygons, coastal islands and animated checkerboard ocean waves below; plus geometric gates,
+  space mines, crimson bogey squadrons, ground turrets, Gold Fly Rings and Laser Upgrade Rings,
+  tall segmented obelisk towers and shootable rock clusters.
 - **Wingmen radio comms**: SNES-style bottom-screen portrait box featuring animated frog pilots
   **Slippy**, **Toadsworth** and **Lily** — pixel portraits blink, bob and mouth-talk while
   typewriter dialogue prints with synthesized voice blips ("Ribbit! Bogeys on your tail!",
@@ -58,13 +71,43 @@ Tip: `E` powers Boost on a single hold; pressing `E` twice quickly triggers a ba
   Defeat the carrier to trigger the multi-explosion finale and the **Stage 1 Clear** tally
   (score, bogeys, mines, turrets, rings, gates, accuracy, shields, Nova Bombs, boss bounty, flight time).
 
+### Stage 2 — Meteor Belt → Boss: Crusher Core
+
+- **World**: deep indigo-violet nebula skybox, a distant ringed planet with orbiting rings and
+  moon, drifting background asteroid clusters, cosmic dust particles and stage-2 enemy waves.
+- **Crusher Core boss**: a rotating octagonal rock-and-steel Asteroid Dreadnought —
+  1. **Phase 1**: eight spinning armor plates orbit the station; blast them all off while the
+     central laser reactor stays shielded.
+  2. **Phase 2**: the reactor exposes a glowing ring and fires twin heavy laser bursts.
+  3. **Phase 3**: reactor overload — homing rock shards erupt around the station; barrel rolls
+     deflect them as the station spins faster.
+  Defeating Crusher Core advances the campaign to Orbital Citadel.
+
+### Stage 3 — Orbital Citadel → Boss: Emperor Croak Flagship
+
+- **World**: crimson-and-obsidian metallic trench walls, glowing energy conduits and a distant
+  star-fortress superstructure framed against a dark starfield.
+- **Emperor Croak Flagship boss**: a heavy twin-hulled command cruiser —
+  1. **Phase 1**: destroy four fighter bay hatches; they fire bursts and launch elite obsidian/green
+     interceptors while the three reactor cores remain shielded. Sweeping lateral plasma beams
+     lance across the arena — barrel rolls phase-deflect them.
+  2. **Phase 2**: all fighter bays down — the reactor cores expose glowing rings and fire heavy
+     plasma bolts.
+  3. **Phase 3**: multi-stage core meltdown cascade — each failing reactor accelerates eruptions
+     and beam pressure until the flagship explodes.
+  Defeating the flagship triggers the **Stage 3 Clear** tally and offers **PRESS START — PLAY AGAIN**
+  for the complete campaign.
+
 ### HUD & Screens
 
-- **Title screen**: STARFROG logo, stage teaser and blinking **PRESS START** button with controls.
+- **Title screen**: STARFROG logo, three-stage teaser and blinking **PRESS START** button with controls.
 - **In-game HUD**: Shields, Thruster (Boost gauge), Nova Bombs, Score, Hit combo multiplier,
   Laser level, Invert-Y / Sound status, stage zone progress, wingman status bars.
-- **Boss HP bar**: The Iron Heron hull integrity + phase indicator (shown on arrival).
-- **End-of-stage tally** and **Game Over** screens, both restartable with **PRESS START**.
+- **Stage intro overlay**: SNES-style stage banner plus animated wingman radio callout box.
+- **Boss HP bar**: dynamic boss name for the current stage + hull integrity and phase indicator
+  (shown on arrival, with the Boss Battle theme auto-engaged).
+- **End-of-stage tally** and **Game Over** screens; tally shows the next stage prompt until the
+  campaign completes and can restart with **PRESS START**.
 
 ---
 
@@ -72,11 +115,14 @@ Tip: `E` powers Boost on a single hold; pressing `E` twice quickly triggers a ba
 
 `audio.js` is a self-contained Web Audio synthesizer:
 
-- **Chiptune music loop**: square-wave bassline (16 eighth notes) + triangle-wave lead melody
-  (32 sixteenth-note steps) at 150 BPM with kick, snare and hi-hat noise percussion.
+- **Per-stage space chiptune tracks**: distinct loops selected by stage — Stage 1 upbeat space-adventure
+  anthem (brassy square lead + cosmic arpeggios), Stage 2 atmospheric dark synth groove (deep bass
+  pulses + eerie arpeggios), Stage 3 tense fast minor-key sci-fi assault theme, a dedicated
+  **Stage Intro fanfare** (per-stage) and an urgent heavy-rhythm **Boss Battle** theme that
+  automatically engages whenever a stage boss arrives.
 - **Retro SFX**: twin lasers (including hyper variants), barrel roll sweep, ring chimes,
   Nova Bomb detonation, radio voice blips, hits/explosions, tower collapse and rock-shatter
-  rumbles, gate chime, shield alarm, boss explosion, Game Over and Stage Clear fanfares.
+  rumbles, gate chime, shield alarm, boss beam sweep, boss explosion, Game Over and Stage Clear fanfares.
 
 Audio unlocks on the first user gesture (PRESS START click or key press). Press `M` to mute.
 
@@ -89,9 +135,9 @@ starfrog/
 ├── index.html    # UI layout, HUD / comm box / overlays, import map (Three.js CDN), entry point
 ├── style.css     # CRT scanlines, retro panel borders, blinking buttons, responsive HUD layout
 ├── main.js       # Game engine: chase camera, patrol corridor, input, entities, boss phases, HUD
-├── entities.js   # Procedural low-poly geometry: Ribbit-Wing, bogeys, mines, turrets, towers, rock clusters, gates, rings, Iron Heron, ocean, islands, starfield
-├── levels.js     # Stage 1 "Tadpole Bay" spawn script, tuning, boss config and radio comms lines
-├── audio.js      # Web Audio chiptune synth + SFX
+├── entities.js   # Procedural low-poly geometry: Ribbit-Wing, wingmen, bogeys, interceptors, mines, turrets, towers, rock clusters, gates, rings, Iron Heron, Crusher Core, Emperor Croak Flagship, stage backgrounds (sky domes, mountains, clouds, ocean, ringed planet, asteroid fields, cosmic dust, citadel trench, star fortress), islands, starfields
+├── levels.js     # Three-stage campaign scripts (Tadpole Bay, Meteor Belt, Orbital Citadel): spawn tables, tuning, boss configs, intro radio and comms lines
+├── audio.js      # Web Audio per-stage chiptune synth + intro fanfare + boss theme + SFX
 └── README.md
 ```
 
@@ -131,7 +177,8 @@ Any static server works (`npx serve`, GitHub Pages, etc.). No build, no dependen
   it lingers in their arc; shootable rock clusters (`rocks` spawns) burst into spinning debris
   chunks and shards when blasted or rammed. The tally reports towers toppled and rock clusters
   shattered.
-- **Boss arena**: player is clamped 20 units behind The Iron Heron while it is alive.
+- **Boss arena**: player is clamped 20 units behind whichever stage boss (The Iron Heron,
+  Crusher Core or Emperor Croak Flagship) is alive.
 - **Nova Bomb shockwave**: an expanding low-poly torus ring scales out to 34 units; kills enemies
   within 30 units and vaporizes enemy bolts in flight.
 

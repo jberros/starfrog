@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="STARFROG — a 16-bit inspired 3D rail shooter. Fly the Ribbit-Wing through Tadpole Bay and defeat The Iron Heron." />
-  <title>STARFROG — Tadpole Bay</title>
+  <meta name="description" content="STARFROG — a 16-bit inspired 3D rail shooter. Fly the Ribbit-Wing across Tadpole Bay, Meteor Belt and Orbital Citadel, and bring down The Iron Heron, Crusher Core and the Emperor Croak Flagship." />
+  <title>STARFROG — 16-Bit 3D Rail Shooter</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20fill='%2306101c'/%3E%3Cpolygon%20points='16,3%2030,16%2016,29%202,16'%20fill='%237bc847'/%3E%3Ccircle%20cx='11'%20cy='13'%20r='2.2'%20fill='%23ffffff'/%3E%3Ccircle%20cx='21'%20cy='13'%20r='2.2'%20fill='%23ffffff'/%3E%3Crect%20x='9'%20y='19'%20width='14'%20height='2'%20fill='%23101822'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./style.css" />
   <script type="importmap">
@@ -37,11 +37,11 @@
     </div>
   </div>
 
-  <!-- Boss HP bar (shown when The Iron Heron arrives) -->
+  <!-- Boss HP bar (shown when a stage boss arrives) -->
   <div id="bossbar" class="hud hidden bossbar">
-    <div class="boss-title">THE IRON HERON</div>
+    <div class="boss-title" id="bossTitle">THE IRON HERON</div>
     <div class="bar boss-bar"><div id="bossHpFill" class="fill boss-fill"></div></div>
-    <div class="boss-info"><span id="bossHpVal">435 / 435</span><span id="bossPhaseVal">PHASE 1 / 3</span></div>
+    <div class="boss-info"><span id="bossHpVal">0 / 0</span><span id="bossPhaseVal">PHASE 1 / 3</span></div>
   </div>
 
   <!-- Wingman status panel -->
@@ -58,12 +58,25 @@
     <div class="comm-text" id="commText"></div>
   </div>
 
+  <!-- Cinematic stage intro overlay: SNES stage banner + wingman radio callout -->
+  <div id="stageIntro" class="overlay intro-screen hidden">
+    <div class="intro-card" id="introCard">
+      <div class="intro-banner" id="introBanner">STAGE 1 — TADPOLE BAY</div>
+      <div class="intro-sub">WINGMEN FORMING UP</div>
+      <div class="intro-radio">
+        <canvas id="introPortraitCanvas" width="64" height="64"></canvas>
+        <div class="intro-speaker" id="introSpeaker">SLIPPY</div>
+        <div class="intro-text" id="introText"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Title screen -->
   <div id="titleOverlay" class="overlay title-screen">
     <div class="title-card">
       <h1 class="game-logo">STARFROG</h1>
-      <p class="tagline">STAGE 1 — TADPOLE BAY</p>
-      <p class="boss-teaser">THE IRON HERON CARRIER DREADNOUGHT AWAITS</p>
+      <p class="tagline">3 STAGES — TADPOLE BAY · METEOR BELT · ORBITAL CITADEL</p>
+      <p class="boss-teaser">IRON HERON · CRUSHER CORE · EMPEROR CROAK FLAGSHIP</p>
       <button id="titleStartBtn" class="pressbtn">PRESS START</button>
       <div class="controls-grid">
         <div class="ctrl"><span class="ck">W A S D / ARROWS</span><span class="cd">STEER THE FLIGHT TUNNEL</span></div>
@@ -75,14 +88,14 @@
         <div class="ctrl"><span class="ck">I</span><span class="cd">INVERT-Y TOGGLE</span></div>
         <div class="ctrl"><span class="ck">M</span><span class="cd">MUTE / UNMUTE CHIPTUNE</span></div>
       </div>
-      <p class="credit">Fly the Ribbit-Wing. Break the bogeys. Bring down The Iron Heron.</p>
+      <p class="credit">Fly the Ribbit-Wing. Break the bogeys. Bring down three dreadnoughts.</p>
     </div>
   </div>
 
   <!-- End-of-stage tally screen -->
   <div id="tallyOverlay" class="overlay hidden">
     <div class="overlay-card tally-card">
-      <h1 class="overlay-title">STAGE 1 CLEAR</h1>
+      <h1 class="overlay-title" id="tallyTitle">STAGE 1 CLEAR</h1>
       <p class="overlay-sub" id="tallySub">TADPOLE BAY — THE IRON HERON DEFEATED</p>
       <table class="tally-table">
         <tr><td>SCORE</td><td id="tallyScore">0</td></tr>
@@ -100,7 +113,7 @@
         <tr><td>FLIGHT TIME</td><td id="tallyTime">0:00</td></tr>
       </table>
       <button id="tallyRestart" class="pressbtn">PRESS START</button>
-      <p class="overlay-foot">Fly it again — beat your score!</p>
+      <p class="overlay-foot" id="tallyFoot">Fly it again — beat your score!</p>
     </div>
   </div>
 
