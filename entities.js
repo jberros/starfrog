@@ -491,6 +491,121 @@ export function buildTurret() {
 }
 
 // ---------------------------------------------------------------------------
+// FALLING TOWER / OBELISK: tall segmented low-poly column anchored at the seabed.
+// Lower segments stay rooted; the upper stack pivots at a joint so it can tilt
+// and topple horizontally across the flight corridor when shot or approached.
+// ---------------------------------------------------------------------------
+export function buildTower(height = 17.8, segmentCount = 7, lowerCount = 4) {
+  const group = new THREE.Group();
+  const segH = height / segmentCount;
+  const jointY = lowerCount * segH;
+  const upperCount = segmentCount - lowerCount;
+  const upperLen = upperCount * segH;
+
+  const stoneMat = flatMat(0x3e5265, 0x10202c, 0.35);
+  const darkMat = flatMat(0x253345, 0x0e1820, 0.24);
+  const crimsonMat = flatMat(0xd12934, 0x771016, 0.55);
+  const crownMat = glowMat(0xffcf4a);
+
+  const topGroup = new THREE.Group();
+  topGroup.position.set(0, jointY, 0);
+  group.add(topGroup);
+
+  const segments = [];
+  for (let i = 0; i < segmentCount; i++) {
+    const frac0 = i / segmentCount;
+    const frac1 = (i + 1) / segmentCount;
+    const rBottom = 1.75 + (0.75 - 1.75) * frac0;
+    const rTop = 1.75 + (0.75 - 1.75) * frac1;
+    const geo = new THREE.CylinderGeometry(rTop, rBottom, segH * 0.9, 4);
+    geo.rotateY(Math.PI / 4); // diamond-faced square obelisk segment
+    const isUpper = i >= lowerCount;
+    const mat = (i === lowerCount || i === 2) ? crimsonMat : (i % 2 ? darkMat : stoneMat);
+    const mesh = new THREE.Mesh(geo, mat);
+    const localY = isUpper
+      ? ((i - lowerCount) + 0.5) * segH
+      : (i + 0.5) * segH;
+    mesh.position.set(0, localY, 0);
+    (isUpper ? topGroup : group).add(mesh);
+    segments.push({
+      index: i,
+      mesh,
+      geometry: geo,
+      material: mat,
+      upper: isUpper,
+      localY,
+      radius: Math.max(rBottom, rTop),
+      baseScale: mesh.scale.clone()
+    });
+  }
+
+  // Crimson collar ring marking the articulated joint
+  const collar = new THREE.Mesh(octaGeo, crimsonMat);
+  collar.scale.set(1.65, 0.5, 1.55);
+  collar.position.set(0, jointY, 0);
+  group.add(collar);
+
+  // Amber beacon crowning the obelisk summit
+  const crown = new THREE.Mesh(octaGeo, crownMat);
+  crown.scale.setScalar(0.78);
+  crown.position.set(0, upperLen + 0.6, 0);
+  topGroup.add(crown);
+
+  return {
+    group, topGroup, collar, crown, segments,
+    height, segH, jointY, upperLen,
+    segmentCount, lowerCount, upperCount,
+    crownMat
+  };
+}
+
+// ---------------------------------------------------------------------------
+// SHOOTABLE ROCK CLUSTER: jagged low-poly boulder pile that shatters into
+// spinning debris when blasted (returns rock metadata for debris spawning).
+// ---------------------------------------------------------------------------
+export function buildRockCluster(seed = 0x7A11) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(seed);
+
+  const slateMat = flatMat(0x5b6772, 0x2b3642, 0.22);
+  const darkSlateMat = flatMat(0x394a56, 0x1a242c, 0.18);
+  const rustMat = flatMat(0x8a5b3c, 0x3c2415, 0.30);
+  const mossMat = flatMat(0x3f7a63, 0x1f3a2a, 0.25);
+  const materials = [slateMat, darkSlateMat, rustMat, mossMat];
+  const geos = [tetraGeo, octaGeo, icoGeo];
+
+  const offsets = [
+    [0.00,  0.25,  0.00], [1.15, -0.20,  0.45], [-1.00,  0.45, -0.35],
+    [0.45,  1.05, -0.65], [-0.65, -0.60, 0.70], [0.15,   0.75,  0.85],
+    [-0.25, -1.05, -0.35]
+  ];
+  const scales = [
+    1.55, 1.15, 1.05, 0.82, 0.78, 0.70, 0.68
+  ];
+
+  const rocks = [];
+  for (let i = 0; i < offsets.length; i++) {
+    const geo = geos[i % geos.length];
+    const mat = materials[i % materials.length];
+    const mesh = new THREE.Mesh(geo, mat);
+    const s = scales[i];
+    mesh.scale.set(s, s * 0.86, s * 0.97);
+    mesh.position.set(offsets[i][0], offsets[i][1], offsets[i][2]);
+    mesh.rotation.set(rnd() * 2.6, rnd() * 2.6, rnd() * 2.6);
+    group.add(mesh);
+    rocks.push({
+      mesh,
+      basePos: mesh.position.clone(),
+      baseScale: mesh.scale.clone(),
+      phase: rnd() * 6.28,
+      spin: 0.55 + rnd() * 1.15
+    });
+  }
+
+  return { group, rocks, materials, radius: 2.35 };
+}
+
+// ---------------------------------------------------------------------------
 // GATE: geometric low-poly ring gate (cyan / gold) that marks the flight tunnel
 // ---------------------------------------------------------------------------
 export function buildGate(radius, colorName = 'cyan') {

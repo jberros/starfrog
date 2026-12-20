@@ -17,7 +17,7 @@ authentic 16-bit Super FX chip look.
 
 | Action | Keys | Notes |
 | --- | --- | --- |
-| Steer | `W` `A` `S` `D` or Arrow Keys | Fly inside the bounded 3D flight tunnel |
+| Steer | `W` `A` `S` `D` or Arrow Keys | Fly inside the bounded 3D flight tunnel (`A`/`←` steers left on screen, `D`/`→` steers right; wings bank with the turn) |
 | Invert-Y toggle | `I` | Flips vertical steering (HUD shows INVERT-Y ON/OFF) |
 | Fire twin lasers | `Space` or `J` | Hold to auto-fire. Twin green plasma bolts; upgrades to Twin Hyper-Lasers / Hyper Overdrive |
 | Nova Bomb | `B` or `K` | Screen-clearing smart bomb with expanding shockwave ring (3 charges) |
@@ -41,7 +41,9 @@ Tip: `E` powers Boost on a single hold; pressing `E` twice quickly triggers a ba
 ### Stage 1 — Tadpole Bay → Boss: The Iron Heron
 
 - **World**: animated low-poly ocean waves, geometric gates, space mines, crimson bogey squadrons,
-  ground turrets on the ocean floor, Gold Fly Rings and Laser Upgrade Rings.
+  ground turrets on the ocean floor, Gold Fly Rings and Laser Upgrade Rings, plus tall segmented
+  obelisk towers along the corridor that tilt and topple across the flight path when shot or
+  approached, and shootable rock clusters that shatter into spinning debris.
 - **Wingmen radio comms**: SNES-style bottom-screen portrait box featuring animated frog pilots
   **Slippy**, **Toadsworth** and **Lily** — pixel portraits blink, bob and mouth-talk while
   typewriter dialogue prints with synthesized voice blips ("Ribbit! Bogeys on your tail!",
@@ -73,8 +75,8 @@ Tip: `E` powers Boost on a single hold; pressing `E` twice quickly triggers a ba
 - **Chiptune music loop**: square-wave bassline (16 eighth notes) + triangle-wave lead melody
   (32 sixteenth-note steps) at 150 BPM with kick, snare and hi-hat noise percussion.
 - **Retro SFX**: twin lasers (including hyper variants), barrel roll sweep, ring chimes,
-  Nova Bomb detonation, radio voice blips, hits/explosions, gate chime, shield alarm,
-  boss explosion, Game Over and Stage Clear fanfares.
+  Nova Bomb detonation, radio voice blips, hits/explosions, tower collapse and rock-shatter
+  rumbles, gate chime, shield alarm, boss explosion, Game Over and Stage Clear fanfares.
 
 Audio unlocks on the first user gesture (PRESS START click or key press). Press `M` to mute.
 
@@ -87,7 +89,7 @@ starfrog/
 ├── index.html    # UI layout, HUD / comm box / overlays, import map (Three.js CDN), entry point
 ├── style.css     # CRT scanlines, retro panel borders, blinking buttons, responsive HUD layout
 ├── main.js       # Game engine: chase camera, patrol corridor, input, entities, boss phases, HUD
-├── entities.js   # Procedural low-poly geometry: Ribbit-Wing, bogeys, mines, turrets, gates, rings, Iron Heron, ocean, islands, starfield
+├── entities.js   # Procedural low-poly geometry: Ribbit-Wing, bogeys, mines, turrets, towers, rock clusters, gates, rings, Iron Heron, ocean, islands, starfield
 ├── levels.js     # Stage 1 "Tadpole Bay" spawn script, tuning, boss config and radio comms lines
 ├── audio.js      # Web Audio chiptune synth + SFX
 └── README.md
@@ -120,8 +122,15 @@ Any static server works (`npx serve`, GitHub Pages, etc.). No build, no dependen
 - **Flat shading** (`flatShading: true`) with `MeshPhongMaterial` face colors and `MeshBasicMaterial`
   neon emissive parts; ocean tiles use per-face vertex colors in a checkerboard teal/aqua palette.
 - **On-rails corridor**: player advances along +Z at 15 units/sec (boost ×1.7, brake ×0.52),
-  bounded in X ±6.6 and Y −8.2…+4.4; behind-the-ship chase camera smoothly lerps lateral/pitch
-  offsets and rolls with banking.
+  bounded in X ±13.5 and Y −9.0…+7.5; behind-the-ship chase camera (62° FOV, 900-unit far plane)
+  smoothly lerps lateral/pitch offsets with widened steering look-ahead and rolls with banking.
+- **Scaled enemies**: crimson bogey fighters, space mines and ground turrets render ~40% smaller
+  (0.6× scale) to fit the wider corridor, with matching hit radii and muzzle offsets.
+- **Interactive obstacles**: tall segmented low-poly obelisk towers (`tower` spawns) pivot and
+  topple horizontally across the flight path when shot or approached, colliding with the ship if
+  it lingers in their arc; shootable rock clusters (`rocks` spawns) burst into spinning debris
+  chunks and shards when blasted or rammed. The tally reports towers toppled and rock clusters
+  shattered.
 - **Boss arena**: player is clamped 20 units behind The Iron Heron while it is alive.
 - **Nova Bomb shockwave**: an expanding low-poly torus ring scales out to 34 units; kills enemies
   within 30 units and vaporizes enemy bolts in flight.

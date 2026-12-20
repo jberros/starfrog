@@ -209,7 +209,7 @@ class Game {
     sun.position.set(8, 18, 10);
     this.scene.add(sun);
 
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 650);
+    this.camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 900);
 
     // Persistent scenery: ocean waves, islands, starfield, tunnel boundary guides
     this.oceanMesh = E.buildOcean(STAGE.length, STAGE.oceanY);
@@ -280,6 +280,8 @@ class Game {
       tallyBogeys: document.getElementById('tallyBogeys'),
       tallyMines: document.getElementById('tallyMines'),
       tallyTurrets: document.getElementById('tallyTurrets'),
+      tallyTowers: document.getElementById('tallyTowers'),
+      tallyRocks: document.getElementById('tallyRocks'),
       tallyRings: document.getElementById('tallyRings'),
       tallyGates: document.getElementById('tallyGates'),
       tallyAccuracy: document.getElementById('tallyAccuracy'),
@@ -345,11 +347,14 @@ class Game {
     this.bogeys = [];
     this.mines = [];
     this.turrets = [];
+    this.towers = [];
+    this.rockClusters = [];
     this.boss = null;
     this.bossSpawned = false;
     this.playerBolts = [];
     this.enemyBolts = [];
     this.particles = [];
+    this.debris = [];
     this.shockwaves = [];
   }
 
@@ -362,7 +367,7 @@ class Game {
     this.commActive = null;
     this.stageTime = 0;
     this.stats = {
-      shots: 0, hits: 0, bogeys: 0, mines: 0, turrets: 0, rings: 0,
+      shots: 0, hits: 0, bogeys: 0, mines: 0, turrets: 0, towers: 0, rocks: 0, rings: 0,
       goldRings: 0, laserRings: 0, gates: 0, novasUsed: 0,
       bossTurrets: 0, bossCores: 0, bossBonus: 0,
       rolls: 0, deflects: 0, homingDown: 0
@@ -400,7 +405,7 @@ class Game {
     this.ship.wingL.rotation.z = 0;
     this.ship.wingR.rotation.z = 0;
 
-    this.camera.position.set(0, 2.8, STAGE.startZ - 7.4);
+    this.camera.position.set(0, 2.8, STAGE.startZ - 7.6);
     this.camera.rotation.set(0, 0, 0);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(0, 0.8, STAGE.startZ + 15);
@@ -492,6 +497,8 @@ class Game {
     this.setTextCached(this.el.tallyBogeys, String(s.bogeys));
     this.setTextCached(this.el.tallyMines, String(s.mines));
     this.setTextCached(this.el.tallyTurrets, String(s.turrets));
+    this.setTextCached(this.el.tallyTowers, String(s.towers));
+    this.setTextCached(this.el.tallyRocks, String(s.rocks));
     this.setTextCached(this.el.tallyRings, `${s.goldRings} GOLD / ${s.laserRings} LASER`);
     this.setTextCached(this.el.tallyGates, `${s.gates} CLEARED`);
     this.setTextCached(this.el.tallyAccuracy, `${acc}% (${s.hits}/${s.shots})`);
@@ -758,6 +765,113 @@ class Game {
     }
   }
 
+
+  randomUnitDir() {
+    const theta = rand(0, 6.28);
+    const phi = Math.acos(rand(-1, 1));
+    return new THREE.Vector3(
+      Math.sin(phi) * Math.cos(theta),
+      Math.sin(phi) * Math.sin(theta),
+      Math.cos(phi)
+    );
+  }
+
+  spawnDebrisMesh(mesh, pos, vel, spin, life, gravity = 3.0) {
+    mesh.position.copy(pos);
+    mesh.rotation.set(rand(0, 6.28), rand(0, 6.28), rand(0, 6.28));
+    this.dynamicRoot.add(mesh);
+    this.debris.push({
+      mesh, vel, spin, life, maxLife: life, gravity,
+      baseScale: mesh.scale.clone()
+    });
+  }
+
+  updateDebris(dt) {
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i];
+      d.life -= dt;
+      if (d.life <= 0) {
+        this.dynamicRoot.remove(d.mesh);
+        this.debris.splice(i, 1);
+        continue;
+      }
+      d.mesh.position.addScaledVector(d.vel, dt);
+      d.vel.y -= d.gravity * dt;
+      d.vel.multiplyScalar(Math.max(0, 1 - dt * 0.08));
+      d.mesh.rotation.x += d.spin.x * dt;
+      d.mesh.rotation.y += d.spin.y * dt;
+      d.mesh.rotation.z += d.spin.z * dt;
+      const frac = clamp(d.life / d.maxLife, 0, 1);
+      d.mesh.scale.copy(d.baseScale).multiplyScalar(0.55 + 0.45 * frac);
+    }
+  }
+
+  spawnTowerDebris(tower) {
+    for (let k = 0; k < tower.segments.length; k++) {
+      const s = tower.segments[k];
+      const sp = tower.segPositions[k];
+      const pos = sp ? new THREE.Vector3(sp.x, sp.y, sp.z) : tower.basePos.clone();
+      const mesh = new THREE.Mesh(s.geometry, s.material);
+      mesh.scale.copy(s.baseScale);
+      const vel = this.randomUnitDir().multiplyScalar(rand(2.6, 6.2));
+      vel.x += tower.fallDir * rand(0.4, 1.4); // bias chunks toward the topple side
+      const spin = new THREE.Vector3(
+        rand(4.5, 9.0) * (k % 2 === 0 ? -1 : 1),
+        rand(4.5, 9.0) * (k % 2 === 0 ? 1 : -1),
+        rand(5.5, 11.0) * (k % 2 === 0 ? -1 : 1)
+      );
+      this.spawnDebrisMesh(mesh, pos, vel, spin, rand(1.4, 2.2), 3.2);
+    }
+    // Amber crown beacon shard
+    const crownSp = tower.segPositions[tower.segments.length];
+    const crownPos = crownSp
+      ? new THREE.Vector3(crownSp.x, crownSp.y, crownSp.z)
+      : tower.basePos.clone();
+    const crownMesh = new THREE.Mesh(E.octaGeo, tower.crownMat);
+    crownMesh.scale.setScalar(0.78);
+    const crownVel = this.randomUnitDir().multiplyScalar(rand(3.0, 5.0));
+    crownVel.y += rand(1.0, 2.2);
+    const crownSpin = new THREE.Vector3(rand(6, 11), rand(6, 11), rand(6, 11));
+    this.spawnDebrisMesh(crownMesh, crownPos, crownVel, crownSpin, rand(1.1, 1.7), 2.6);
+  }
+
+  spawnRockDebris(cluster) {
+    // Large boulder chunks
+    for (const r of cluster.rocks) {
+      const mesh = new THREE.Mesh(r.mesh.geometry, r.mesh.material);
+      mesh.scale.copy(r.baseScale);
+      const pos = cluster.center.clone().add(r.mesh.position);
+      const vel = this.randomUnitDir().multiplyScalar(rand(2.4, 5.8));
+      vel.y += rand(0.3, 1.2);
+      const spin = new THREE.Vector3(
+        rand(4.0, 10.0) * (Math.random() < 0.5 ? -1 : 1),
+        rand(4.0, 10.0) * (Math.random() < 0.5 ? -1 : 1),
+        rand(4.5, 11.0) * (Math.random() < 0.5 ? -1 : 1)
+      );
+      this.spawnDebrisMesh(mesh, pos, vel, spin, rand(1.3, 1.9), 3.0);
+    }
+    // Spinning shard fragments bursting outward
+    const geos = [E.tetraGeo, E.octaGeo, E.icoGeo];
+    for (let i = 0; i < 12; i++) {
+      const mesh = new THREE.Mesh(geos[i % geos.length], cluster.materials[i % cluster.materials.length]);
+      const sz = rand(0.22, 0.52);
+      mesh.scale.set(sz, sz * rand(0.7, 1.15), sz * rand(0.85, 1.1));
+      const pos = cluster.center.clone().add(new THREE.Vector3(
+        rand(-cluster.radius * 0.7, cluster.radius * 0.7),
+        rand(-1.1, 1.2),
+        rand(-cluster.radius * 0.7, cluster.radius * 0.7)
+      ));
+      const vel = this.randomUnitDir().multiplyScalar(rand(3.2, 8.2));
+      vel.y += rand(0.2, 1.4);
+      const spin = new THREE.Vector3(
+        rand(5.0, 13.0) * (Math.random() < 0.5 ? -1 : 1),
+        rand(5.0, 13.0) * (Math.random() < 0.5 ? -1 : 1),
+        rand(6.0, 14.0) * (Math.random() < 0.5 ? -1 : 1)
+      );
+      this.spawnDebrisMesh(mesh, pos, vel, spin, rand(1.0, 1.6), 3.0);
+    }
+  }
+
   doNovaBomb() {
     if (this.state !== 'playing' || this.player.novaCount <= 0) return;
     const p = this.player;
@@ -800,6 +914,22 @@ class Game {
         this.registerHit();
         this.addScore(45);
         this.damageTurret(tr, 28);
+      }
+    }
+    // Topple towers caught in the shockwave
+    for (const tw of this.towers) {
+      if (tw.alive && distVec(tw.aimPos, center) <= NOVA_RADIUS) {
+        this.registerHit();
+        this.addScore(45);
+        this.damageTower(tw, 28, true);
+      }
+    }
+    // Shatter rock clusters caught in the shockwave
+    for (const rc of this.rockClusters) {
+      if (rc.alive && distVec(rc.center, center) <= NOVA_RADIUS) {
+        this.registerHit();
+        this.addScore(40);
+        this.damageRockCluster(rc, 28);
       }
     }
     // Damage boss turrets / exposed cores within blast radius
@@ -890,8 +1020,10 @@ class Game {
     const keys = this.keys;
     const b = STAGE.bounds;
 
-    const ix = ((keys.has('arrowright') || keys.has('d')) ? 1 : 0) -
-               ((keys.has('arrowleft') || keys.has('a')) ? 1 : 0);
+    // Screen-right is world -X because the chase camera looks along +Z; flipping
+    // the axis makes A / ArrowLeft steer left on screen and D / ArrowRight steer right.
+    const ix = ((keys.has('arrowleft') || keys.has('a')) ? 1 : 0) -
+               ((keys.has('arrowright') || keys.has('d')) ? 1 : 0);
     let iy = ((keys.has('arrowup') || keys.has('w')) ? 1 : 0) -
              ((keys.has('arrowdown') || keys.has('s')) ? 1 : 0);
     if (this.invertY) iy = -iy;
@@ -972,6 +1104,8 @@ class Game {
     for (const bg of this.bogeys) if (bg.alive) consider(bg.mesh.group.position);
     for (const m of this.mines) if (m.alive) consider(m.mesh.group.position);
     for (const tr of this.turrets) if (tr.alive) consider(tr.posVector);
+    for (const tw of this.towers) if (tw.alive) consider(tw.aimPos);
+    for (const rc of this.rockClusters) if (rc.alive) consider(rc.center);
     if (this.boss && this.boss.alive) {
       for (const tr of this.boss.turrets) if (tr.alive) consider(tr.worldPos);
       if (this.boss.phase >= 2) {
@@ -1049,6 +1183,8 @@ class Game {
         : d.type === 'ring' ? 30
         : d.type === 'mine' ? 24
         : d.type === 'turret' ? 40
+        : d.type === 'tower' ? 44
+        : d.type === 'rocks' ? 36
         : 22;
 
       if (pz >= d.z - lead) {
@@ -1089,30 +1225,32 @@ class Game {
     } else if (d.type === 'mine') {
       const mesh = E.buildMine();
       mesh.group.position.set(d.x, d.y, d.z);
+      mesh.group.scale.setScalar(0.6); // ~40% smaller mine
       this.dynamicRoot.add(mesh.group);
       this.mines.push({
         desc: d, mesh, hp: 8, maxHp: 8, alive: true,
-        spawnZ: d.z, hitRadius: 2.1, phase: rand(0, 6.28)
+        spawnZ: d.z, hitRadius: 1.3, phase: rand(0, 6.28)
       });
     } else if (d.type === 'turret') {
       const mesh = E.buildTurret();
       mesh.group.position.set(d.x, TURRET_Y, d.z);
+      mesh.group.scale.setScalar(0.6); // ~40% smaller turret
       this.dynamicRoot.add(mesh.group);
       const posVector = new THREE.Vector3(d.x, TURRET_Y, d.z);
       this.turrets.push({
         desc: d, group: mesh.group, barrelMesh: mesh.barrelMesh, glowMesh: mesh.glowMesh,
-        posVector, hp: 40, maxHp: 40, alive: true, spawnZ: d.z, hitRadius: 2.6,
+        posVector, hp: 40, maxHp: 40, alive: true, spawnZ: d.z, hitRadius: 1.6,
         fireTimer: rand(0.7, 2.2), cooldown: rand(2.2, 2.9), phase: rand(0, 6.28)
       });
       this.sayOnce('turretHint', STAGE.comms.turretHint[0], STAGE.comms.turretHint[1]);
     } else if (d.type === 'bogey') {
-      const xForm = [-3.6, -1.5, 1.5, 3.6, 0];
-      const yForm = [0.9, -0.4, 0.5, -0.8, 1.4];
+      const xForm = [-8.4, -4.2, 0, 4.2, 8.4];
+      const yForm = [1.4, -1.0, 0.5, -1.8, 2.2];
       const count = Math.min(d.count || 4, 5);
       for (let i = 0; i < count; i++) {
         const mesh = E.buildBogey();
-        mesh.group.scale.setScalar(1.12);
-        const x = clamp(xForm[i % 5] + rand(-0.35, 0.35), -STAGE.bounds.x + 0.5, STAGE.bounds.x - 0.5);
+        mesh.group.scale.setScalar(0.672); // 1.12 * 0.6 => ~40% smaller bogey
+        const x = clamp(xForm[i % 5] + rand(-0.35, 0.35), -STAGE.bounds.x + 1.2, STAGE.bounds.x - 1.2);
         const y = clamp(yForm[i % 5] + rand(-0.25, 0.25), STAGE.bounds.yMin + 1.2, STAGE.bounds.yMax - 0.8);
         const z = d.z + i * 0.8 + rand(-0.4, 0.4);
         mesh.group.position.set(x, y, z);
@@ -1120,7 +1258,7 @@ class Game {
         this.bogeys.push({
           desc: d, mesh, hp: 14, maxHp: 14, alive: true, spawnZ: d.z,
           phaseOffset: rand(0, 6.28), baseX: x, baseY: y,
-          fireTimer: rand(0.8, 2.2), cooldown: rand(1.9, 2.8), hitRadius: 1.9
+          fireTimer: rand(0.8, 2.2), cooldown: rand(1.9, 2.8), hitRadius: 1.15
         });
       }
       this.bogeyWaveCount++;
@@ -1129,6 +1267,43 @@ class Game {
       } else {
         this.sayOnce('bogeyLater', STAGE.comms.bogeyLater[0], STAGE.comms.bogeyLater[1]);
       }
+    } else if (d.type === 'tower') {
+      const towerMesh = E.buildTower(d.height || 17.8);
+      const basePos = new THREE.Vector3(d.x, STAGE.oceanY - 0.2, d.z);
+      towerMesh.group.position.copy(basePos);
+      this.dynamicRoot.add(towerMesh.group);
+      const fallDir = d.x >= 0 ? 1 : -1;
+      const tower = {
+        desc: d, mesh: towerMesh, group: towerMesh.group, topGroup: towerMesh.topGroup,
+        crown: towerMesh.crown, crownMat: towerMesh.crownMat, collar: towerMesh.collar,
+        segments: towerMesh.segments,
+        basePos, z: d.z,
+        jointY: towerMesh.jointY, upperLen: towerMesh.upperLen, segH: towerMesh.segH,
+        lowerCount: towerMesh.lowerCount, upperCount: towerMesh.upperCount,
+        height: towerMesh.height,
+        hp: 32, maxHp: 32, alive: true, counted: false,
+        tilting: false, tilt: 0, tiltSpeed: 0,
+        fallDir, tiltTargetAbs: Math.PI / 2 + 0.14,
+        tiltTarget: fallDir * (Math.PI / 2 + 0.14),
+        toppled: false, triggerDist: 16, hitCooldown: 0,
+        segPositions: [], aimPos: new THREE.Vector3()
+      };
+      tower.segPositions = this.computeTowerSegPositions(tower);
+      tower.aimPos.set(basePos.x, basePos.y + tower.jointY + towerMesh.upperLen * 0.5, basePos.z);
+      this.towers.push(tower);
+      this.sayOnce('towerHint', STAGE.comms.towerHint[0], STAGE.comms.towerHint[1]);
+    } else if (d.type === 'rocks') {
+      const clusterMesh = E.buildRockCluster(Math.floor(d.z * 37 + 11));
+      const center = new THREE.Vector3(d.x, d.y, d.z);
+      clusterMesh.group.position.copy(center);
+      this.dynamicRoot.add(clusterMesh.group);
+      this.rockClusters.push({
+        desc: d, mesh: clusterMesh, group: clusterMesh.group, rocks: clusterMesh.rocks,
+        materials: clusterMesh.materials, radius: clusterMesh.radius, center, z: d.z,
+        hp: 26, maxHp: 26, alive: true, spawnZ: d.z,
+        hitRadius: 2.7, collisionRadius: 2.55
+      });
+      this.sayOnce('rockHint', STAGE.comms.rockHint[0], STAGE.comms.rockHint[1]);
     } else if (d.type === 'mineHint') {
       // no-op placeholder
     }
@@ -1293,7 +1468,7 @@ class Game {
 
       // Proximity detonation
       const pos = g.position;
-      if (distVec(pos, playerPos) < 3.2) {
+      if (distVec(pos, playerPos) < 2.0) {
         m.alive = false;
         this.spawnBurst(pos.clone(), 0xff8b3f, 10, 0.42, 0.8, 1.6, 2.9);
         this.spawnBurst(pos.clone(), 0xffd77a, 5, 0.28, 0.55, 0.9, 2.0);
@@ -1328,11 +1503,11 @@ class Game {
       const dz = tr.posVector.z - this.player.z;
       if (tr.fireTimer <= 0 && dz >= 1 && dz <= 44) {
         tr.fireTimer = tr.cooldown * rand(0.85, 1.15);
-        const pivot = tr.posVector.clone().add(new THREE.Vector3(0, 0.8, 0.1));
+        const pivot = tr.posVector.clone().add(new THREE.Vector3(0, 0.48, 0.06));
         const dirp = playerPos.clone().sub(pivot);
         if (dirp.lengthSq() < 1e-6) dirp.copy(dir);
         dirp.normalize();
-        const spawnPos = pivot.clone().addScaledVector(dirp, 1.05);
+        const spawnPos = pivot.clone().addScaledVector(dirp, 0.63);
         this.enemyBoltAt('turret', spawnPos, playerPos, 20.5, false, 0.08);
       }
     }
@@ -1378,8 +1553,174 @@ class Game {
       if (bg.fireTimer <= 0 && len < 48) {
         bg.fireTimer = bg.cooldown * rand(0.85, 1.15);
         const dirN = dir.clone().normalize();
-        const spawnPos = pos.clone().addScaledVector(dirN, 1.75);
+        const spawnPos = pos.clone().addScaledVector(dirN, 1.15);
         this.enemyBoltAt('bogey', spawnPos, playerPos, 22 + rand(-1, 2), false, 0.1);
+      }
+    }
+  }
+
+  // -----------------------------------------------------------------------
+  // Falling obelisk towers + rock clusters
+  // -----------------------------------------------------------------------
+  computeTowerSegPositions(tower) {
+    const sinT = Math.sin(tower.tilt);
+    const cosT = Math.cos(tower.tilt);
+    const bx = tower.basePos.x, by = tower.basePos.y, bz = tower.basePos.z;
+    const joint = tower.jointY;
+    const out = [];
+    for (const s of tower.segments) {
+      if (s.upper) {
+        out.push({
+          x: bx - s.localY * sinT,
+          y: by + joint + s.localY * cosT,
+          z: bz,
+          radius: s.radius
+        });
+      } else {
+        out.push({ x: bx, y: by + s.localY, z: bz, radius: s.radius });
+      }
+    }
+    const crownY = tower.upperLen + 0.6;
+    out.push({
+      x: bx - crownY * sinT,
+      y: by + joint + crownY * cosT,
+      z: bz,
+      radius: 0.8
+    });
+    return out;
+  }
+
+  startTowerTopple(tower, speed = 1.45) {
+    if (!tower.alive) return;
+    tower.tilting = true;
+    tower.tiltSpeed = Math.max(tower.tiltSpeed || 0, speed);
+  }
+
+  updateTowers(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    const playerPos = this.playerPos;
+
+    for (const tw of this.towers) {
+      if (!tw.alive) continue;
+
+      // Remove tower once the ship has flown well past its site
+      if (p.z > tw.z + 32) {
+        tw.alive = false;
+        this.dynamicRoot.remove(tw.group);
+        continue;
+      }
+
+      // Approach trigger: towers begin to tilt as the ship closes in
+      const dz = tw.z - p.z;
+      if (!tw.tilting && dz <= tw.triggerDist && dz > -4) {
+        this.startTowerTopple(tw, 1.45);
+      }
+
+      // Tilt progression toward horizontal across the flight corridor
+      if (tw.tilting) {
+        tw.tilt += tw.fallDir * tw.tiltSpeed * dt;
+        if (Math.abs(tw.tilt) >= tw.tiltTargetAbs) {
+          tw.tilt = tw.tiltTarget;
+          if (!tw.toppled) {
+            tw.toppled = true;
+            const tipSp = tw.segPositions[tw.segPositions.length - 1];
+            const tipPos = tipSp
+              ? new THREE.Vector3(tipSp.x, tipSp.y, tipSp.z)
+              : tw.basePos.clone();
+            this.spawnBurst(tipPos, 0x9a9a83, 8, 0.32, 0.7, 1.3, 2.5);
+            audio.collapse();
+            this.flashScreen('#ffdc8c', 0.12);
+            if (!tw.counted) {
+              tw.counted = true;
+              this.stats.towers++;
+              this.addScore(140);
+            }
+            this.sayOnce('towerDownHint', 'slippy', 'Timber! Tower coming down across the flight path!');
+          }
+        }
+      }
+
+      tw.topGroup.rotation.z = tw.tilt;
+
+      // Articulated segment flex + idle wobble
+      const flexBase = tw.tilting ? Math.min(1, Math.abs(tw.tilt) / tw.tiltTargetAbs) : 0;
+      for (const s of tw.segments) {
+        const wob = Math.sin(t * 1.8 + s.index * 0.85 + tw.z * 0.01) * (tw.tilting ? 0.04 : 0.015);
+        if (s.upper) {
+          const localIdx = s.index - tw.lowerCount;
+          s.mesh.rotation.z = tw.tilt * 0.16 * flexBase * ((localIdx + 1) / tw.upperCount) + wob * 0.6;
+          s.mesh.rotation.x = Math.sin(t * 2.2 + s.index) * 0.04;
+        } else {
+          s.mesh.rotation.z = wob;
+        }
+      }
+      tw.crown.scale.setScalar(0.78 * (1 + 0.22 * Math.sin(t * 5 + tw.z)));
+
+      tw.segPositions = this.computeTowerSegPositions(tw);
+      const sinT = Math.sin(tw.tilt), cosT = Math.cos(tw.tilt);
+      tw.aimPos.set(
+        tw.basePos.x - (tw.upperLen * 0.5) * sinT,
+        tw.basePos.y + tw.jointY + (tw.upperLen * 0.5) * cosT,
+        tw.basePos.z
+      );
+
+      // Collision with the obelisk segments (ship hull + segment radius margin)
+      tw.hitCooldown = Math.max(0, tw.hitCooldown - dt);
+      if (tw.hitCooldown <= 0) {
+        let hitPos = null;
+        for (const sp of tw.segPositions) {
+          const dx = sp.x - playerPos.x, dy = sp.y - playerPos.y, dzp = sp.z - playerPos.z;
+          const rr = sp.radius + 1.35;
+          if (dx * dx + dy * dy + dzp * dzp <= rr * rr) {
+            hitPos = sp;
+            break;
+          }
+        }
+        if (hitPos) {
+          tw.hitCooldown = 1.6;
+          this.startTowerTopple(tw, 2.0);
+          audio.hit();
+          const hitVec = new THREE.Vector3(hitPos.x, hitPos.y, hitPos.z);
+          this.spawnBurst(hitVec, 0xff9a55, 6, 0.28, 0.55, 0.9, 2.0);
+          this.damagePlayer(16, hitVec);
+          if (this.state !== 'playing') return;
+        }
+      }
+    }
+  }
+
+  updateRocks(dt) {
+    const t = this.globalTime;
+    const playerPos = this.playerPos;
+
+    for (const rc of this.rockClusters) {
+      if (!rc.alive) continue;
+
+      // Remove cluster once the ship has flown well past it
+      if (this.player.z > rc.spawnZ + 32) {
+        rc.alive = false;
+        this.dynamicRoot.remove(rc.group);
+        continue;
+      }
+
+      // Animate each boulder: slow spin + float bob
+      for (const r of rc.rocks) {
+        r.mesh.rotation.y += dt * r.spin;
+        r.mesh.rotation.x += dt * r.spin * 0.65;
+        r.mesh.position.y = r.basePos.y + Math.sin(t * 1.25 + r.phase) * 0.16;
+        r.mesh.position.x = r.basePos.x + Math.cos(t * 0.7 + r.phase) * 0.05;
+        r.mesh.position.z = r.basePos.z + Math.sin(t * 0.9 + r.phase * 1.3) * 0.05;
+      }
+
+      // Ramming the boulder pile shatters it and hurts the ship
+      const dx = rc.center.x - playerPos.x, dy = rc.center.y - playerPos.y, dz = rc.center.z - playerPos.z;
+      if (dx * dx + dy * dy + dz * dz <= rc.collisionRadius * rc.collisionRadius) {
+        audio.hit();
+        this.spawnBurst(rc.center.clone(), 0xffc27a, 6, 0.28, 0.55, 0.9, 2.1);
+        this.shatterRockCluster(rc);
+        this.damagePlayer(16, rc.center.clone());
+        if (this.state !== 'playing') return;
       }
     }
   }
@@ -1652,6 +1993,58 @@ class Game {
     this.dynamicRoot.remove(tr.group);
   }
 
+  damageTower(tw, dmg, triggerTopple = true) {
+    if (!tw.alive) return;
+    tw.hp -= dmg;
+    if (triggerTopple) this.startTowerTopple(tw, 2.3);
+    if (tw.hp <= 0) {
+      tw.hp = 0;
+      this.killTower(tw);
+    }
+  }
+
+  killTower(tw) {
+    if (!tw.alive) return;
+    tw.alive = false;
+    if (!tw.counted) {
+      tw.counted = true;
+      this.stats.towers++;
+    }
+    this.addScore(280);
+    const pos = tw.basePos.clone();
+    pos.y += tw.jointY + tw.upperLen * 0.45;
+    this.spawnTowerDebris(tw);
+    this.spawnBurst(pos, 0xffb35a, 10, 0.36, 0.8, 1.6, 2.8);
+    this.spawnBurst(pos, 0xa9c4dd, 5, 0.28, 0.6, 1.0, 2.1);
+    audio.collapse();
+    audio.explode();
+    this.flashScreen('#ffc87d', 0.18);
+    this.dynamicRoot.remove(tw.group);
+  }
+
+  damageRockCluster(rc, dmg) {
+    if (!rc.alive) return;
+    rc.hp -= dmg;
+    if (rc.hp <= 0) {
+      rc.hp = 0;
+      this.shatterRockCluster(rc);
+    }
+  }
+
+  shatterRockCluster(rc) {
+    if (!rc.alive) return;
+    rc.alive = false;
+    this.stats.rocks++;
+    this.addScore(240);
+    this.spawnRockDebris(rc);
+    const center = rc.center.clone();
+    this.spawnBurst(center, 0xffb46a, 10, 0.38, 0.8, 1.7, 2.9);
+    this.spawnBurst(center, 0x8f9bb2, 6, 0.30, 0.65, 1.2, 2.4);
+    audio.rockShatter();
+    this.flashScreen('#ffd79a', 0.16);
+    this.dynamicRoot.remove(rc.group);
+  }
+
   killBossTurret(tr) {
     if (!tr.alive) return;
     tr.alive = false;
@@ -1786,6 +2179,48 @@ class Game {
             this.spawnBurst(b.pos.clone(), 0x92ff72, 3, 0.18, 0.3, 0.35, 1.2);
             audio.hit();
             this.damageTurret(tr, b.dmg);
+            consumed = true;
+            break;
+          }
+        }
+      }
+
+      // Falling obelisk towers
+      if (!consumed) {
+        for (const tw of this.towers) {
+          if (!tw.alive) continue;
+          let hitSeg = null;
+          for (const sp of tw.segPositions) {
+            const rr = sp.radius + 0.45;
+            if (segDistSq(b.prev, b.pos, sp) <= rr * rr) {
+              hitSeg = sp;
+              break;
+            }
+          }
+          if (hitSeg) {
+            this.registerHit();
+            this.addScore(14);
+            this.markShotHit(b.shotIdx);
+            this.spawnBurst(b.pos.clone(), 0xa2ff72, 3, 0.18, 0.3, 0.35, 1.2);
+            audio.hit();
+            this.damageTower(tw, b.dmg, true);
+            consumed = true;
+            break;
+          }
+        }
+      }
+
+      // Rock clusters
+      if (!consumed) {
+        for (const rc of this.rockClusters) {
+          if (!rc.alive) continue;
+          if (segDistSq(b.prev, b.pos, rc.center) <= rc.hitRadius * rc.hitRadius) {
+            this.registerHit();
+            this.addScore(12);
+            this.markShotHit(b.shotIdx);
+            this.spawnBurst(b.pos.clone(), 0x96ff72, 3, 0.18, 0.3, 0.35, 1.2);
+            audio.hit();
+            this.damageRockCluster(rc, b.dmg);
             consumed = true;
             break;
           }
@@ -1956,16 +2391,18 @@ class Game {
     const p = this.player;
     const cam = this.camera;
 
-    const chaseX = p.x * 0.92;
+    // Proper screen-space steering direction: chase lag (0.85x) lets the ship
+    // visibly lead left/right on screen while the camera centers the corridor.
+    const chaseX = p.x * 0.85;
     const chaseY = p.y * 0.86 + 1.65;
-    const chaseZ = p.z - 6.8 - (p.speed - STAGE.baseSpeed) * 0.16;
+    const chaseZ = p.z - 7.6 - (p.speed - STAGE.baseSpeed) * 0.16;
 
     cam.position.x = lerp(cam.position.x, chaseX, 1 - Math.exp(-dt * 5.5));
     cam.position.y = lerp(cam.position.y, chaseY, 1 - Math.exp(-dt * 5.5));
     cam.position.z = lerp(cam.position.z, chaseZ, 1 - Math.exp(-dt * 12));
 
     // Look ahead along the flight corridor, reflecting steering lead
-    cam.lookAt(p.x + p.vx * 0.55, p.y + p.vy * 0.32 + 0.35, p.z + 15);
+    cam.lookAt(p.x, p.y + p.vy * 0.38 + 0.35, p.z + 15);
 
     // Smooth banking roll for the camera
     const bankAngle = clamp((p.vx / MAX_LAT_SPEED) * 0.62, -0.58, 0.58);
@@ -1997,8 +2434,8 @@ class Game {
     const cam = this.camera;
     cam.position.x = lerp(cam.position.x, p.x * 0.9, 1 - Math.exp(-dt * 3));
     cam.position.y = lerp(cam.position.y, p.y * 0.8 + 1.7, 1 - Math.exp(-dt * 3));
-    cam.position.z = lerp(cam.position.z, STAGE.startZ - 8.3, 1 - Math.exp(-dt * 5));
-    cam.lookAt(p.x * 0.55, p.y * 0.75 + 0.2, STAGE.startZ + 16);
+    cam.position.z = lerp(cam.position.z, STAGE.startZ - 7.6, 1 - Math.exp(-dt * 5));
+    cam.lookAt(p.x, p.y * 0.75 + 0.2, STAGE.startZ + 15);
     cam.rotateZ(Math.sin(t * 0.55) * 0.06);
   }
 
@@ -2026,15 +2463,19 @@ class Game {
       this.updateMines(dt);
       if (this.state !== 'playing') {
         this.updateParticles(dt);
+        this.updateDebris(dt);
         this.updateOceanStars();
         return;
       }
 
       this.updateTurrets(dt);
+      this.updateTowers(dt);
+      this.updateRocks(dt);
       this.updateBogeys(dt);
       this.updateBossEntities(dt);
       if (this.state !== 'playing') {
         this.updateParticles(dt);
+        this.updateDebris(dt);
         this.updateOceanStars();
         return;
       }
@@ -2043,12 +2484,14 @@ class Game {
       this.updateEnemyBolts(dt);
       if (this.state !== 'playing') {
         this.updateParticles(dt);
+        this.updateDebris(dt);
         this.updateOceanStars();
         return;
       }
 
       this.updateShockwaves(dt);
       this.updateParticles(dt);
+      this.updateDebris(dt);
       this.updateCombo(dt);
 
       this.updateShipVisual(dt);
@@ -2059,6 +2502,7 @@ class Game {
     } else {
       this.updateIdleScene(dt, this.state !== 'gameover');
       this.updateParticles(dt);
+      this.updateDebris(dt);
       this.updateOceanStars();
     }
   }
