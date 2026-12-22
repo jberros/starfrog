@@ -551,4 +551,85 @@ export class AudioEngine {
       this._noteNow(f, 0.4, 'triangle', 0.13, 0.66 + i * 0.08));
     this._noteNow(2094, 0.2, 'triangle', 0.12, 0.95);
   }
+
+  // Kamikaze seeker warning whine before the lock-on dash
+  seekerWhine() {
+    if (!this._sfxReady()) return;
+    this._sweep(2500, 860, 0.9, 'triangle', 0.15);
+    this._sweep(1900, 620, 0.45, 'square', 0.06, 0.18);
+    this._noiseNow(0.28, 0.07, 0.05);
+  }
+
+  seekerDash() {
+    if (!this._sfxReady()) return;
+    this._sweep(1480, 340, 0.22, 'square', 0.16);
+    this._noiseNow(0.14, 0.11);
+  }
+
+  turretLock() {
+    if (!this._sfxReady()) return;
+    this._sweep(520, 980, 0.16, 'square', 0.10);
+    this._noteNow(1568, 0.06, 'triangle', 0.07, 0.15);
+  }
+
+  pillboxPop() {
+    if (!this._sfxReady()) return;
+    this._sweep(260, 740, 0.24, 'square', 0.10);
+    this._noiseNow(0.12, 0.6, 0.08);
+  }
+
+  geyserWarn() {
+    if (!this._sfxReady()) return;
+    this._sweep(180, 430, 1.2, 'sine', 0.11);
+    this._noiseNow(0.24, 0.08);
+    this._sweep(360, 720, 0.55, 'triangle', 0.05, 0.7);
+  }
+
+  geyserErupt() {
+    if (!this._sfxReady()) return;
+    this._noiseNow(0.9, 0.32);
+    this._sweep(280, 960, 0.85, 'square', 0.22);
+  }
+
+  bulkheadSlide() {
+    if (!this._sfxReady()) return;
+    this._noiseNow(0.42, 0.16);
+    this._sweep(640, 220, 0.42, 'sawtooth', 0.12);
+  }
+
+  bulkheadFly() {
+    if (!this._sfxReady()) return;
+    this._sweep(420, 1460, 0.28, 'triangle', 0.14);
+    this._noteNow(2094, 0.10, 'triangle', 0.10, 0.26);
+  }
+
+  laserGateDown() {
+    if (!this._sfxReady()) return;
+    this._sweep(1568, 392, 0.34, 'square', 0.18);
+    this._noteNow(2094, 0.12, 'triangle', 0.12, 0.30);
+    this._noiseNow(0.24, 0.14);
+  }
+
+  mineClusterChain() {
+    if (!this._sfxReady()) return;
+    this._noiseNow(0.72, 0.36);
+    this._sweep(340, 46, 0.72, 'sine', 0.30);
+    for (let i = 0; i < 4; i++) {
+      this._sweep(900 - i * 150, 220 - i * 30, 0.18, 'square', 0.12, 0.14 + i * 0.14);
+    }
+    this._noteNow(2094, 0.14, 'triangle', 0.11, 0.48);
+  }
+
+  bargeMine() {
+    if (!this._sfxReady()) return;
+    this._sweep(560, 180, 0.22, 'square', 0.10);
+    this._noiseNow(0.10, 0.07);
+  }
+
+  crate() {
+    if (!this._sfxReady()) return;
+    [1318, 1568, 2094, 2637].forEach((f, i) =>
+      this._noteNow(f, 0.10, 'triangle', 0.15, i * 0.07));
+    this._sweep(980, 1318, 0.18, 'triangle', 0.11, 0.36);
+  }
 }

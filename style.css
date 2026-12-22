@@ -129,6 +129,16 @@ body {
   text-shadow: 0 0 10px rgba(240, 180, 60, 0.45);
 }
 
+.phase-name {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  color: #7fffb6;
+  text-shadow: 0 0 8px rgba(90, 255, 180, 0.32);
+  margin-top: 4px;
+  text-transform: uppercase;
+}
+
 .mult { color: #ffe75a; font-weight: bold; }
 
 /* Boss bar (top centre) */

@@ -1991,3 +1991,835 @@ export function buildInterceptor() {
 
   return { group, hull, wingL, wingR, eye, engine };
 }
+
+// ---------------------------------------------------------------------------
+// ENEMY ARCHETYPE 1: INTERCEPTOR DART — sleek needle-nosed delta fighter
+// ---------------------------------------------------------------------------
+export function buildInterceptorDart() {
+  const group = new THREE.Group();
+  const cobalt = flatMat(0x3c73b6, 0x12365c, 0.55);
+  const armor = flatMat(0x263c64, 0x0c1828, 0.28);
+  const amber = flatMat(0xffb23a, 0xd97c1c, 0.6);
+  const eyeGlow = glowMat(0xffe6a2);
+  const engineGlow = glowMat(0xff8a31);
+
+  const hull = new THREE.Mesh(octaGeo, cobalt);
+  hull.scale.set(0.58, 0.4, 1.85);
+  group.add(hull);
+
+  // Needle nose cone extending along +Z
+  const nose = new THREE.Mesh(conePlusZ(0.22, 1.55, 4), armor);
+  nose.position.set(0, 0, 1.1);
+  group.add(nose);
+  const noseTip = new THREE.Mesh(octaGeo, eyeGlow);
+  noseTip.scale.setScalar(0.16);
+  noseTip.position.set(0, 0, 2.32);
+  group.add(noseTip);
+
+  // Swept delta wing blades
+  const wingL = new THREE.Mesh(tetraGeo, armor);
+  wingL.scale.set(1.35, 0.16, 1.05);
+  wingL.position.set(-1.04, 0.1, -0.62);
+  wingL.rotation.set(0.22, 0, 0.35);
+  const wingR = new THREE.Mesh(tetraGeo, armor);
+  wingR.scale.set(1.35, 0.16, 1.05);
+  wingR.position.set(1.04, 0.1, -0.62);
+  wingR.rotation.set(-0.22, 0, -0.35);
+  group.add(wingL, wingR);
+
+  const chevL = new THREE.Mesh(tetraGeo, amber);
+  chevL.scale.set(0.48, 0.18, 0.72);
+  chevL.position.set(-1.55, 0.18, -0.82);
+  chevL.rotation.set(0.15, 0, 0.6);
+  const chevR = new THREE.Mesh(tetraGeo, amber);
+  chevR.scale.set(0.48, 0.18, 0.72);
+  chevR.position.set(1.55, 0.18, -0.82);
+  chevR.rotation.set(-0.15, 0, -0.6);
+  group.add(chevL, chevR);
+
+  const eye = new THREE.Mesh(octaGeo, eyeGlow);
+  eye.scale.setScalar(0.27);
+  eye.position.set(0, 0.28, 1.15);
+  group.add(eye);
+
+  const engine = new THREE.Mesh(octaGeo, engineGlow);
+  engine.scale.setScalar(0.23);
+  engine.position.set(0, -0.1, -1.95);
+  group.add(engine);
+
+  return { group, hull, nose, wingL, wingR, eye, engine, chevL, chevR };
+}
+
+// ---------------------------------------------------------------------------
+// ENEMY ARCHETYPE 2A: CANYON WALL RAIL TURRET — steel wall bracket + aimed barrel
+// ---------------------------------------------------------------------------
+export function buildRailTurret(side = 1) {
+  const group = new THREE.Group();
+  const steel = flatMat(0x44576b, 0x102030, 0.35);
+  const darkSteel = flatMat(0x2c3a4c, 0x09141c, 0.24);
+  const crimson = flatMat(0xd12934, 0x771016, 0.6);
+  const glowOrange = glowMat(0xff5f2f);
+  const armX = -side * 0.9;
+
+  const mount = new THREE.Mesh(octaGeo, steel);
+  mount.scale.set(1.5, 1.35, 1.2);
+  mount.position.set(-side * 0.3, 0, 0.1);
+  group.add(mount);
+
+  const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.4, 4), darkSteel);
+  rail.rotation.x = Math.PI / 2;
+  rail.position.set(-side * 0.65, 0.2, 0.5);
+  group.add(rail);
+
+  const pedestal = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.9, 4), steel);
+  pedestal.position.set(armX, -0.75, 0.1);
+  group.add(pedestal);
+
+  const dome = new THREE.Mesh(octaGeo, crimson);
+  dome.scale.set(1.0, 0.72, 0.9);
+  dome.position.set(armX, 0.4, 0.1);
+  group.add(dome);
+
+  const stripe = new THREE.Mesh(tetraGeo, crimson);
+  stripe.scale.set(0.5, 0.42, 0.7);
+  stripe.position.set(armX + side * 0.25, 0.25, 0.3);
+  group.add(stripe);
+
+  const barrelMesh = new THREE.Mesh(conePlusZ(0.44, 1.9, 4), crimson);
+  barrelMesh.position.set(armX, 0.8, 0.35);
+  group.add(barrelMesh);
+
+  const glowMesh = new THREE.Mesh(icoGeo, glowOrange);
+  glowMesh.scale.setScalar(0.46);
+  glowMesh.position.set(0, 0, 0.92);
+  barrelMesh.add(glowMesh);
+
+  const beacon = new THREE.Mesh(octaGeo, glowMat(0xffa844));
+  beacon.scale.setScalar(0.26);
+  beacon.position.set(armX, 1.05, 1.75);
+  group.add(beacon);
+
+  return { group, mount, rail, pedestal, dome, stripe, barrelMesh, glowMesh, beacon, armX };
+}
+
+// ---------------------------------------------------------------------------
+// ENEMY ARCHETYPE 2B: POP-UP PILLBOX — trench pillbox that rises to fire snipers
+// ---------------------------------------------------------------------------
+export function buildPopUpPillbox() {
+  const group = new THREE.Group();
+  const trenchMat = flatMat(0x283a4e, 0x0f1a24, 0.24);
+  const steel = flatMat(0x46586c, 0x10202c, 0.35);
+  const crimson = flatMat(0xd12934, 0x771016, 0.6);
+  const glowOrange = glowMat(0xff5f2f);
+
+  const trenchBase = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.9, 2.6), trenchMat);
+  trenchBase.position.set(0, -0.65, 0);
+  group.add(trenchBase);
+
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 1.15, 2.2, 4), steel);
+  pedestal.position.set(0, 0.35, 0);
+  group.add(pedestal);
+
+  const dome = new THREE.Mesh(octaGeo, crimson);
+  dome.scale.set(0.95, 0.7, 0.9);
+  dome.position.set(0, 1.55, 0.15);
+  group.add(dome);
+
+  const stripe = new THREE.Mesh(tetraGeo, crimson);
+  stripe.scale.set(0.45, 0.4, 0.65);
+  stripe.position.set(0.45, 0.65, 0.3);
+  group.add(stripe);
+
+  const barrelMesh = new THREE.Mesh(conePlusZ(0.44, 1.9, 4), crimson);
+  barrelMesh.position.set(0, 1.9, 0.25);
+  group.add(barrelMesh);
+
+  const glowMesh = new THREE.Mesh(icoGeo, glowOrange);
+  glowMesh.scale.setScalar(0.46);
+  glowMesh.position.set(0, 0, 0.92);
+  barrelMesh.add(glowMesh);
+
+  const hatch = new THREE.Mesh(octaGeo, glowMat(0xffc24f));
+  hatch.scale.setScalar(0.3);
+  hatch.position.set(0, 1.15, 0.85);
+  group.add(hatch);
+
+  return { group, trenchBase, pedestal, dome, stripe, barrelMesh, glowMesh, hatch };
+}
+
+// ---------------------------------------------------------------------------
+// ENEMY ARCHETYPE 3: SPINNING DISC SAUCER — metallic UFO strafing drone
+// ---------------------------------------------------------------------------
+export function buildDiscSaucer() {
+  const group = new THREE.Group();
+  const steel = flatMat(0x5a6e8a, 0x142638, 0.42);
+  const violet = flatMat(0x8f48d6, 0x421e77, 0.65);
+  const cyanGlow = glowMat(0x7be9ff);
+  const amberGlow = glowMat(0xffc84a);
+
+  const spinGroup = new THREE.Group();
+  group.add(spinGroup);
+
+  const hullGeo = new THREE.CylinderGeometry(2.2, 1.55, 0.58, 8);
+  hullGeo.rotateX(Math.PI / 2); // disc plane faces the player along +Z/-Z
+  const hull = new THREE.Mesh(hullGeo, steel);
+  spinGroup.add(hull);
+
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(2.25, 0.22, 3, 8), violet);
+  rim.position.set(0, 0, 0.34);
+  spinGroup.add(rim);
+
+  const dome = new THREE.Mesh(octaGeo, violet);
+  dome.scale.set(0.8, 0.62, 0.55);
+  dome.position.set(0, 0, -0.42);
+  spinGroup.add(dome);
+
+  const coreGlow = new THREE.Mesh(icoGeo, cyanGlow);
+  coreGlow.scale.setScalar(0.54);
+  coreGlow.position.set(0, 0, -0.82);
+  spinGroup.add(coreGlow);
+
+  const glowNodes = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const n = new THREE.Mesh(octaGeo, i % 2 === 0 ? cyanGlow : amberGlow);
+    n.scale.setScalar(0.24);
+    n.position.set(Math.cos(a) * 2.15, Math.sin(a) * 2.15, 0.48);
+    spinGroup.add(n);
+    glowNodes.push(n);
+  }
+
+  return { group, spinGroup, hull, rim, dome, coreGlow, glowNodes };
+}
+
+// ---------------------------------------------------------------------------
+// ENEMY ARCHETYPE 4: TWIN-POD GUNSHIP — armored bruiser w/ destructible pods
+// ---------------------------------------------------------------------------
+export function buildTwinPodGunship() {
+  const group = new THREE.Group();
+  const armor = flatMat(0x273343, 0x0d1826, 0.3);
+  const steel = flatMat(0x4b6078, 0x142a3c, 0.42);
+  const crimson = flatMat(0xb42631, 0x681220, 0.72);
+  const orangeGlow = glowMat(0xff8a33);
+  const cyanGlow = glowMat(0x8ff3ff);
+
+  const hull = new THREE.Mesh(octaGeo, steel);
+  hull.scale.set(1.15, 0.82, 2.6);
+  group.add(hull);
+
+  const armorFront = new THREE.Mesh(tetraGeo, crimson);
+  armorFront.scale.set(0.9, 0.48, 1.3);
+  armorFront.position.set(0, 0.32, 1.1);
+  armorFront.rotation.set(0.3, 0, 0.2);
+  group.add(armorFront);
+
+  const wingL = new THREE.Mesh(tetraGeo, armor);
+  wingL.scale.set(1.45, 0.34, 1.05);
+  wingL.position.set(-1.45, 0.18, -0.9);
+  wingL.rotation.set(0.22, 0, 0.4);
+  const wingR = new THREE.Mesh(tetraGeo, armor);
+  wingR.scale.set(1.45, 0.34, 1.05);
+  wingR.position.set(1.45, 0.18, -0.9);
+  wingR.rotation.set(-0.22, 0, -0.4);
+  group.add(wingL, wingR);
+
+  // Twin rear engines
+  const nozzleGeo = coneMinusZ(0.55, 1.6, 4);
+  const engineL = new THREE.Mesh(nozzleGeo, crimson);
+  engineL.position.set(-1.32, -0.28, -2.35);
+  const engineR = new THREE.Mesh(nozzleGeo, crimson);
+  engineR.position.set(1.32, -0.28, -2.35);
+  group.add(engineL, engineR);
+
+  const engineGlowL = new THREE.Mesh(octaGeo, orangeGlow);
+  engineGlowL.scale.setScalar(0.42);
+  engineGlowL.position.set(-1.32, -0.28, -2.62);
+  const engineGlowR = new THREE.Mesh(octaGeo, orangeGlow);
+  engineGlowR.scale.setScalar(0.42);
+  engineGlowR.position.set(1.32, -0.28, -2.62);
+  group.add(engineGlowL, engineGlowR);
+
+  // Destructible side weapon pods
+  const podL = new THREE.Group();
+  podL.position.set(-2.15, 0.18, 0.55);
+  const podLBody = new THREE.Mesh(octaGeo, crimson);
+  podLBody.scale.set(0.95, 0.72, 1.15);
+  podL.add(podLBody);
+  const podLGlow = new THREE.Mesh(octaGeo, cyanGlow);
+  podLGlow.scale.setScalar(0.36);
+  podLGlow.position.set(0, 0, 1.15);
+  podL.add(podLGlow);
+  group.add(podL);
+
+  const podR = new THREE.Group();
+  podR.position.set(2.15, 0.18, 0.55);
+  const podRBody = new THREE.Mesh(octaGeo, crimson);
+  podRBody.scale.set(0.95, 0.72, 1.15);
+  podR.add(podRBody);
+  const podRGlow = new THREE.Mesh(octaGeo, cyanGlow);
+  podRGlow.scale.setScalar(0.36);
+  podRGlow.position.set(0, 0, 1.15);
+  podR.add(podRGlow);
+  group.add(podR);
+
+  const eye = new THREE.Mesh(octaGeo, cyanGlow);
+  eye.scale.setScalar(0.28);
+  eye.position.set(0, 0.3, 1.55);
+  group.add(eye);
+
+  return {
+    group, hull, armorFront, wingL, wingR,
+    engineL, engineR, engineGlowL, engineGlowR,
+    podL, podR, podLBody, podRBody, podLGlow, podRGlow, eye
+  };
+}
+
+// ---------------------------------------------------------------------------
+// ENEMY ARCHETYPE 5: KAMIKAZE SEEKER DRONE — small crimson/amber spiked rusher
+// ---------------------------------------------------------------------------
+export function buildKamikazeSeeker() {
+  const group = new THREE.Group();
+  const crimson = flatMat(0xc92636, 0x7a1018, 0.72);
+  const amber = flatMat(0xffb21f, 0xd97c16, 0.65);
+  const dark = flatMat(0x3d1118, 0x160608, 0.25);
+  const glowAmber = glowMat(0xffd75a);
+
+  const hull = new THREE.Mesh(tetraGeo, crimson);
+  hull.scale.set(0.86, 0.72, 0.95);
+  hull.rotation.set(0.18, 0.35, 0.12);
+  group.add(hull);
+
+  const spikes = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const s = new THREE.Mesh(tetraGeo, i % 2 === 0 ? amber : dark);
+    s.scale.set(0.34, 0.42, 0.34);
+    s.position.set(Math.cos(a) * 0.58, Math.sin(a) * 0.58, 0.12 + Math.sin(a * 2) * 0.1);
+    s.rotation.set(0.7, a, 0.5);
+    group.add(s);
+    spikes.push(s);
+  }
+
+  const eye = new THREE.Mesh(icoGeo, glowAmber);
+  eye.scale.setScalar(0.34);
+  eye.position.set(0, 0.12, 0.98);
+  group.add(eye);
+
+  const engine = new THREE.Mesh(octaGeo, glowAmber);
+  engine.scale.setScalar(0.2);
+  engine.position.set(0, -0.12, -0.7);
+  group.add(engine);
+
+  return { group, hull, spikes, eye, engine };
+}
+
+// ---------------------------------------------------------------------------
+// ENEMY ARCHETYPE 6: MINELAYER BARGE — bulky slow carrier w/ mine dispenser bay
+// ---------------------------------------------------------------------------
+export function buildMinelayerBarge() {
+  const group = new THREE.Group();
+  const rustOlive = flatMat(0x6f5b3b, 0x2a2012, 0.3);
+  const darkSteel = flatMat(0x2c3542, 0x10161c, 0.25);
+  const amberStripe = flatMat(0xffb33c, 0xd9851f, 0.55);
+  const crimson = flatMat(0xb22b34, 0x681018, 0.65);
+  const amberGlow = glowMat(0xffc45a);
+  const engineGlow = glowMat(0xff7b28);
+
+  const hull = new THREE.Mesh(octaGeo, rustOlive);
+  hull.scale.set(2.15, 1.0, 3.45);
+  group.add(hull);
+
+  const armorPlates = [];
+  const plateDefs = [
+    { pos: [-1.9, 0.6, -0.4], scale: [1.35, 0.62, 1.75], rot: [0.2, 0.8, 0.25] },
+    { pos: [1.9, 0.6, -0.4], scale: [1.35, 0.62, 1.75], rot: [-0.2, -0.8, -0.25] },
+    { pos: [-1.2, -0.55, 1.0], scale: [1.1, 0.5, 1.4], rot: [0.3, 0.3, 0.2] },
+    { pos: [1.2, -0.55, 1.0], scale: [1.1, 0.5, 1.4], rot: [-0.3, -0.3, -0.2] }
+  ];
+  for (let i = 0; i < plateDefs.length; i++) {
+    const d = plateDefs[i];
+    const m = new THREE.Mesh(tetraGeo, i % 2 === 0 ? darkSteel : crimson);
+    m.scale.set(...d.scale);
+    m.position.set(...d.pos);
+    m.rotation.set(...d.rot);
+    group.add(m);
+    armorPlates.push(m);
+  }
+
+  const stripe = new THREE.Mesh(octaGeo, amberStripe);
+  stripe.scale.set(2.2, 0.32, 0.85);
+  stripe.position.set(0, 0.78, -0.1);
+  group.add(stripe);
+
+  const dispenser = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.75, 1.1), darkSteel);
+  dispenser.position.set(0, -0.45, -2.55);
+  group.add(dispenser);
+  const dispenserGlow = new THREE.Mesh(octaGeo, amberGlow);
+  dispenserGlow.scale.setScalar(0.38);
+  dispenserGlow.position.set(0, -0.45, -3.15);
+  group.add(dispenserGlow);
+
+  const nozzleGeo = coneMinusZ(0.55, 1.45, 4);
+  const engineL = new THREE.Mesh(nozzleGeo, crimson);
+  engineL.position.set(-1.65, -0.2, -3.35);
+  const engineR = new THREE.Mesh(nozzleGeo, crimson);
+  engineR.position.set(1.65, -0.2, -3.35);
+  group.add(engineL, engineR);
+
+  const engineGlowL = new THREE.Mesh(octaGeo, engineGlow);
+  engineGlowL.scale.setScalar(0.4);
+  engineGlowL.position.set(-1.65, -0.2, -3.62);
+  const engineGlowR = new THREE.Mesh(octaGeo, engineGlow);
+  engineGlowR.scale.setScalar(0.4);
+  engineGlowR.position.set(1.65, -0.2, -3.62);
+  group.add(engineGlowL, engineGlowR);
+
+  const eye = new THREE.Mesh(octaGeo, amberGlow);
+  eye.scale.setScalar(0.32);
+  eye.position.set(0, 0.34, 1.55);
+  group.add(eye);
+
+  return {
+    group, hull, armorPlates, stripe, dispenser, dispenserGlow,
+    engineL, engineR, engineGlowL, engineGlowR, eye
+  };
+}
+
+// ---------------------------------------------------------------------------
+// OBSTACLE 1A: OVERHEAD PLANETARY ARCH — wide rock bridge spanning an off-center band
+// ---------------------------------------------------------------------------
+export function buildPlanetaryArch(span = 7.5) {
+  const group = new THREE.Group();
+  const slate = flatMat(0x5d6c7a, 0x27343e, 0.22);
+  const dark = flatMat(0x3d4b58, 0x19252f, 0.18);
+  const moss = flatMat(0x4a7b62, 0x23402e, 0.25);
+  const rust = flatMat(0x7a5c41, 0x322010, 0.25);
+  const amberGlow = glowMat(0xffc84a);
+  const mats = [slate, dark, moss, rust];
+  const halfSpan = span / 2;
+  const slabW = halfSpan * 0.35;
+
+  const blocks = [];
+  const positions = [
+    { x: -halfSpan * 0.65, y: 0.25, z: 0, sx: slabW, sy: 1.65, sz: 1.55 },
+    { x: 0, y: 0.15, z: 0, sx: slabW * 1.15, sy: 1.85, sz: 1.75 },
+    { x: halfSpan * 0.65, y: 0.25, z: 0, sx: slabW, sy: 1.65, sz: 1.55 }
+  ];
+  for (let i = 0; i < positions.length; i++) {
+    const p = positions[i];
+    const m = new THREE.Mesh(octaGeo, mats[i % mats.length]);
+    m.scale.set(p.sx, p.sy, p.sz);
+    m.position.set(p.x, p.y, p.z);
+    m.rotation.set(0.12 + i * 0.1, 0.22 - i * 0.18, 0.16);
+    group.add(m);
+    blocks.push(m);
+  }
+
+  // Stalactite rock teeth hanging under the bridge underside
+  for (let i = 0; i < 4; i++) {
+    const tooth = new THREE.Mesh(tetraGeo, mats[(i + 1) % mats.length]);
+    tooth.scale.set(0.72, 0.92, 0.68);
+    tooth.position.set(-halfSpan * 0.72 + i * (halfSpan * 0.48), -0.72, 0.12 + (i % 2) * 0.2);
+    tooth.rotation.set(0.6, 0.3 + i * 0.5, 0.4);
+    group.add(tooth);
+    blocks.push(tooth);
+  }
+
+  const glowNodes = [];
+  for (let i = 0; i < 3; i++) {
+    const g = new THREE.Mesh(octaGeo, amberGlow);
+    g.scale.setScalar(0.32);
+    g.position.set(-halfSpan * 0.5 + i * halfSpan * 0.5, -1.25, 0.35);
+    group.add(g);
+    glowNodes.push(g);
+  }
+
+  return { group, blocks, glowNodes, span, halfSpan };
+}
+
+// ---------------------------------------------------------------------------
+// OBSTACLE 1B: CANYON SLALOM PILLAR — staggered rock/steel slalom column
+// ---------------------------------------------------------------------------
+export function buildSlalomPillar(height = 17.2, radius = 1.55) {
+  const group = new THREE.Group();
+  const stoneMat = flatMat(0x3e5265, 0x10202c, 0.35);
+  const darkMat = flatMat(0x253345, 0x0e1820, 0.24);
+  const crimsonMat = flatMat(0xd12934, 0x771016, 0.6);
+  const crownMat = glowMat(0xffc84a);
+  const segCount = 5;
+  const segH = height / segCount;
+  const segments = [];
+
+  for (let i = 0; i < segCount; i++) {
+    const frac = i / segCount;
+    const rBottom = radius * (1.12 - frac * 0.34);
+    const rTop = radius * (1.12 - (frac + 1 / segCount) * 0.34);
+    const geo = new THREE.CylinderGeometry(rTop, rBottom, segH * 0.94, 4);
+    geo.rotateY(Math.PI / 4);
+    const mat = i === 1 ? crimsonMat : (i % 2 ? darkMat : stoneMat);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(0, (i + 0.5) * segH, 0);
+    group.add(mesh);
+    segments.push({
+      mesh, geometry: geo, material: mat, index: i,
+      radius: Math.max(rBottom, rTop), baseY: mesh.position.y
+    });
+  }
+
+  const band = new THREE.Mesh(octaGeo, crimsonMat);
+  band.scale.set(radius * 1.05, 0.55, radius * 1.05);
+  band.position.set(0, segH * 1.62, 0);
+  group.add(band);
+
+  const crown = new THREE.Mesh(octaGeo, crownMat);
+  crown.scale.setScalar(0.72);
+  crown.position.set(0, height + 0.45, 0);
+  group.add(crown);
+
+  return { group, segments, band, crown, crownMat, height, radius, segCount, segH };
+}
+
+// ---------------------------------------------------------------------------
+// OBSTACLE 2: SPINNING ASTEROID / DEBRIS RING — hollow-center rock/scrap ring
+// ---------------------------------------------------------------------------
+export function buildDebrisRing(seed = 0x7B2A, hollowRadius = 3.4, outerRadius = 5.8, chunkCount = 10) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(seed);
+  const rockMat = flatMat(0x5b6772, 0x2b3642, 0.22);
+  const darkRockMat = flatMat(0x394a56, 0x1a242c, 0.18);
+  const rustScrapMat = flatMat(0x8a5b3c, 0x3c2415, 0.30);
+  const steelScrapMat = flatMat(0x46586c, 0x142030, 0.28);
+  const materials = [rockMat, darkRockMat, rustScrapMat, steelScrapMat];
+  const geos = [tetraGeo, octaGeo, icoGeo];
+
+  const ringGroup = new THREE.Group();
+  group.add(ringGroup);
+  const chunks = [];
+
+  for (let i = 0; i < chunkCount; i++) {
+    const angle = (i / chunkCount) * Math.PI * 2;
+    const r = outerRadius - 0.55 + rnd() * 0.25;
+    const geo = geos[i % geos.length];
+    const mat = materials[i % materials.length];
+    const mesh = new THREE.Mesh(geo, mat);
+    const s = 0.78 + rnd() * 0.48;
+    mesh.scale.set(s, s * (0.74 + rnd() * 0.2), s * (0.9 + rnd() * 0.15));
+    mesh.position.set(Math.cos(angle) * r, Math.sin(angle) * r, (rnd() - 0.5) * 0.55);
+    mesh.rotation.set(rnd() * 2.5, rnd() * 2.5, rnd() * 2.5);
+    ringGroup.add(mesh);
+    chunks.push({
+      mesh, basePos: mesh.position.clone(), baseScale: mesh.scale.clone(),
+      phase: rnd() * 6.28, spin: 0.5 + rnd() * 0.8
+    });
+  }
+
+  const hollowRing = new THREE.Mesh(
+    new THREE.TorusGeometry(hollowRadius, 0.11, 3, 8),
+    glowMat(0x7fe9ff, { transparent: true, opacity: 0.35 })
+  );
+  ringGroup.add(hollowRing);
+
+  const outerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(outerRadius - 0.55, 0.16, 3, 8),
+    glowMat(0xffc84a, { transparent: true, opacity: 0.32 })
+  );
+  ringGroup.add(outerRing);
+
+  return { group, ringGroup, chunks, hollowRing, outerRing, hollowRadius, outerRadius, radius: outerRadius };
+}
+
+// ---------------------------------------------------------------------------
+// INTERACTIVE SUPPLY CRATE — floating bonus cache hidden in rings / corridors
+// ---------------------------------------------------------------------------
+export function buildSupplyCrate() {
+  const group = new THREE.Group();
+  const hullMat = flatMat(0x4aa86a, 0x1a5b31, 0.55);
+  const stripeMat = flatMat(0xffb940, 0xd9861f, 0.7);
+  const darkMat = flatMat(0x1d3c3a, 0x0b1a18, 0.25);
+  const glowCyan = glowMat(0x9ff3ff);
+
+  const hull = new THREE.Mesh(octaGeo, hullMat);
+  hull.scale.set(0.95, 0.72, 0.95);
+  group.add(hull);
+
+  const stripe = new THREE.Mesh(octaGeo, stripeMat);
+  stripe.scale.set(1.05, 0.28, 1.05);
+  stripe.position.set(0, 0, 0.22);
+  group.add(stripe);
+
+  const darkPlate = new THREE.Mesh(tetraGeo, darkMat);
+  darkPlate.scale.set(0.55, 0.42, 0.62);
+  darkPlate.position.set(0, -0.35, -0.3);
+  darkPlate.rotation.set(0.4, 0.2, 0.1);
+  group.add(darkPlate);
+
+  const glow = new THREE.Mesh(icoGeo, glowCyan);
+  glow.scale.setScalar(0.36);
+  glow.position.set(0, 0, 0.85);
+  group.add(glow);
+
+  const beacon = new THREE.Mesh(octaGeo, glowMat(0xffd75a));
+  beacon.scale.setScalar(0.24);
+  beacon.position.set(0, 0.52, 0.55);
+  group.add(beacon);
+
+  return { group, hull, stripe, darkPlate, glow, beacon };
+}
+
+// ---------------------------------------------------------------------------
+// OBSTACLE 4: LASER GRID GATE — single-lane energy beam with two shootable nodes
+// ---------------------------------------------------------------------------
+export function buildLaserGridGate(orientation = 'horizontal', halfSpan = 10, colorName = 'cyan') {
+  const group = new THREE.Group();
+  const cyan = colorName === 'cyan';
+  const beamColor = cyan ? 0x6fe4ff : 0xffc84a;
+  const nodeColor = cyan ? 0x8ff3ff : 0xffe089;
+  const steel = flatMat(cyan ? 0x335d7a : 0x6f4520, 0x122029, 0.28);
+  const darkMat = flatMat(0x203242, 0x081018, 0.22);
+  const glowNode = glowMat(nodeColor);
+  const beamMat = glowMat(beamColor, { transparent: true, opacity: 0.78 });
+  const beamLen = halfSpan * 2;
+  const beamGeo = new THREE.CylinderGeometry(0.28, 0.28, 1, 5);
+
+  let beamMesh;
+  if (orientation === 'horizontal') {
+    beamGeo.rotateZ(Math.PI / 2);
+    beamMesh = new THREE.Mesh(beamGeo, beamMat);
+    beamMesh.scale.set(Math.max(1, beamLen), 1, 1);
+  } else {
+    beamMesh = new THREE.Mesh(beamGeo, beamMat);
+    beamMesh.scale.set(1, Math.max(1, beamLen), 1);
+  }
+  group.add(beamMesh);
+
+  const nodes = [];
+  for (let i = 0; i < 2; i++) {
+    const sign = i === 0 ? -1 : 1;
+    const nodeGroup = new THREE.Group();
+    const basePos = orientation === 'horizontal'
+      ? new THREE.Vector3(sign * halfSpan, 0, 0)
+      : new THREE.Vector3(0, sign * halfSpan, 0);
+    nodeGroup.position.copy(basePos);
+
+    const bracket = new THREE.Mesh(tetraGeo, steel);
+    bracket.scale.set(0.95, 0.95, 0.45);
+    bracket.position.set(0, 0, 0.55);
+    bracket.rotation.set(0.3, sign * 0.4, 0.2);
+    nodeGroup.add(bracket);
+
+    const mount = new THREE.Mesh(octaGeo, darkMat);
+    mount.scale.set(1.1, 0.65, 0.7);
+    mount.position.set(0, 0, 0.15);
+    nodeGroup.add(mount);
+
+    const core = new THREE.Mesh(octaGeo, glowNode);
+    core.scale.setScalar(0.55);
+    core.position.set(0, 0, 0.82);
+    nodeGroup.add(core);
+
+    const glowRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.75, 0.12, 3, 6),
+      glowMat(nodeColor, { transparent: true, opacity: 0.62 })
+    );
+    glowRing.position.set(0, 0, 0.75);
+    nodeGroup.add(glowRing);
+
+    group.add(nodeGroup);
+    nodes.push({ node: nodeGroup, bracket, mount, core, glowRing, basePos });
+  }
+
+  return { group, beamMesh, beamMat, nodes, orientation, halfSpan, beamLen };
+}
+
+// ---------------------------------------------------------------------------
+// OBSTACLE 5: SLIDING BLAST BULKHEAD / MECHANICAL IRIS DOOR
+// ---------------------------------------------------------------------------
+export function buildBlastBulkhead(panelWidth = 15.5, panelHeight = 20.5) {
+  const group = new THREE.Group();
+  const steel = flatMat(0x495b72, 0x15202c, 0.42);
+  const dark = flatMat(0x263540, 0x0d141c, 0.25);
+  const crimson = flatMat(0xc52834, 0x771522, 0.72);
+  const amberGlow = glowMat(0xffc24f);
+  const cyanGlow = glowMat(0x8ff3ff);
+
+  // Central mechanical iris hub
+  const hub = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.28, 4, 8), steel);
+  hub.position.set(0, 0, 0.35);
+  group.add(hub);
+
+  const hubRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.15, 0.14, 3, 8),
+    glowMat(0xffc24f, { transparent: true, opacity: 0.55 })
+  );
+  hubRing.position.set(0, 0, 0.5);
+  group.add(hubRing);
+
+  const hubGlow = new THREE.Mesh(icoGeo, cyanGlow);
+  hubGlow.scale.setScalar(0.42);
+  hubGlow.position.set(0, 0, 0.9);
+  group.add(hubGlow);
+
+  const panels = [];
+  for (const side of [-1, 1]) {
+    const panelGroup = new THREE.Group();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(panelWidth, panelHeight, 0.8), steel);
+    panelGroup.add(slab);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(panelWidth, 0.7, 0.9), crimson);
+    stripe.position.set(0, panelHeight * 0.22, 0.12);
+    panelGroup.add(stripe);
+
+    const plateL = new THREE.Mesh(tetraGeo, dark);
+    plateL.scale.set(panelWidth * 0.28, 1.8, 1.25);
+    plateL.position.set(-side * panelWidth * 0.22, -panelHeight * 0.22, -0.25);
+    plateL.rotation.set(0.2, side * 0.18, 0.2);
+    panelGroup.add(plateL);
+
+    const plateR = new THREE.Mesh(tetraGeo, dark);
+    plateR.scale.set(panelWidth * 0.24, 1.5, 1.25);
+    plateR.position.set(side * panelWidth * 0.16, panelHeight * 0.1, -0.25);
+    plateR.rotation.set(-0.2, -side * 0.18, -0.2);
+    panelGroup.add(plateR);
+
+    // Glowing sliding-edge strip facing the iris center
+    const edgeStrip = new THREE.Mesh(new THREE.BoxGeometry(0.28, panelHeight * 0.94, 1.1), glowMat(0xffc24f, { transparent: true, opacity: 0.74 }));
+    edgeStrip.position.set(-side * panelWidth * 0.5, 0, 0.55);
+    panelGroup.add(edgeStrip);
+
+    const tooth = new THREE.Mesh(tetraGeo, crimson);
+    tooth.scale.set(0.85, 1.2, 1.1);
+    tooth.position.set(-side * (panelWidth * 0.5 - 0.35), 0, 0.85);
+    tooth.rotation.set(0.3, side * 0.4, 0.2);
+    panelGroup.add(tooth);
+
+    group.add(panelGroup);
+    panels.push({ node: panelGroup, slab, stripe, edgeStrip, tooth, plateL, plateR, side });
+  }
+
+  return { group, panels, hub, hubRing, hubGlow, panelWidth, panelHeight };
+}
+
+// ---------------------------------------------------------------------------
+// OBSTACLE 6: TETHERED MINE CLUSTER — capacitor + 4-6 tethered proximity mines
+// ---------------------------------------------------------------------------
+export function buildMineCluster(count = 5, seed = 0x3C11) {
+  const group = new THREE.Group();
+  const rnd = mulberry32(seed);
+  const steelMat = flatMat(0x3e5265, 0x10202c, 0.35);
+  const crimsonMat = flatMat(0xc12c2c, 0xd51a18, 1.25);
+  const glowRed = glowMat(0xff4a2e);
+
+  const capacitorNode = new THREE.Group();
+  capacitorNode.position.set(0, 0, 0);
+  group.add(capacitorNode);
+
+  const capacitorMesh = new THREE.Mesh(octaGeo, crimsonMat);
+  capacitorMesh.scale.setScalar(1.05);
+  capacitorNode.add(capacitorMesh);
+
+  const capacitorRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.25, 0.16, 3, 8),
+    glowMat(0xff4a2e, { transparent: true, opacity: 0.72 })
+  );
+  capacitorRing.position.set(0, 0, 0.95);
+  capacitorNode.add(capacitorRing);
+
+  const capacitorGlow = new THREE.Mesh(icoGeo, glowRed);
+  capacitorGlow.scale.setScalar(0.52);
+  capacitorGlow.position.set(0, 0, 0.35);
+  capacitorNode.add(capacitorGlow);
+
+  const holder = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.15, 1.8, 4), steelMat);
+  holder.rotation.x = Math.PI / 2;
+  capacitorNode.add(holder);
+
+  const mines = [];
+  const tethers = [];
+  const n = Math.max(4, Math.min(6, Math.floor(count)));
+  const radius = 4.4;
+  const tetherGeo = new THREE.CylinderGeometry(0.09, 0.09, 1, 4);
+  tetherGeo.rotateX(Math.PI / 2); // axis along +Z for pointAlong direction assembly
+
+  for (let i = 0; i < n; i++) {
+    const angle = (i / n) * Math.PI * 2 + 0.35;
+    const localPos = new THREE.Vector3(
+      Math.cos(angle) * radius,
+      Math.sin(angle) * radius,
+      (rnd() - 0.5) * 0.35
+    );
+    const mine = buildMine();
+    mine.group.scale.setScalar(0.62);
+    mine.group.position.copy(localPos);
+    mine.group.rotation.set(rnd() * 2, rnd() * 2, rnd() * 2);
+    group.add(mine.group);
+    mines.push({
+      group: mine.group, core: mine.core, glow: mine.glow, orbit: mine.orbit,
+      coreMat: mine.coreMat, localPos: localPos.clone(), angle,
+      phase: rnd() * 6.28, spin: 0.8 + rnd() * 1.1
+    });
+
+    const tetherMat = glowMat(0xff7a3c, { transparent: true, opacity: 0.72 });
+    const tether = new THREE.Mesh(tetherGeo, tetherMat);
+    const dir = localPos.clone();
+    if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
+    const len = dir.length();
+    dir.normalize();
+    tether.scale.set(1, 1, Math.max(0.2, len));
+    tether.position.copy(localPos.clone().multiplyScalar(0.5));
+    pointAlong(tether, dir);
+    group.add(tether);
+    tethers.push({ mesh: tether, mat: tetherMat, mineIndex: i, baseOpacity: 0.72 });
+  }
+
+  return {
+    group, capacitorNode, capacitorMesh, capacitorGlow, capacitorRing,
+    capacitorMat: crimsonMat, holder, mines, tethers, count: n, radius
+  };
+}
+
+// ---------------------------------------------------------------------------
+// OBSTACLE 7: ERUPTING THERMAL GEYSER / PLASMA PLUME VENT
+// ---------------------------------------------------------------------------
+export function buildThermalGeyser(side = 'ground') {
+  const group = new THREE.Group();
+  const steel = flatMat(0x49596c, 0x0f1c27, 0.35);
+  const dark = flatMat(0x26353f, 0x081018, 0.24);
+  const crust = flatMat(0x7a5438, 0x2c180c, 0.25);
+  const amberGlow = glowMat(0xffa444);
+  const hotGlow = glowMat(0xff8a35);
+
+  const ventBase = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 1.15, 0.85, 6), steel);
+  ventBase.position.set(0, 0, 0);
+  group.add(ventBase);
+
+  const ventCore = new THREE.Mesh(octaGeo, amberGlow);
+  ventCore.scale.setScalar(0.55);
+  ventCore.position.set(0, 0.62, 0);
+  group.add(ventCore);
+
+  const ventRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.05, 0.13, 3, 6),
+    glowMat(0xffc84a, { transparent: true, opacity: 0.6 })
+  );
+  ventRing.position.set(0, 0.55, 0.25);
+  group.add(ventRing);
+
+  const bubbles = [];
+  const offsets = [
+    [-0.55, 0.4, 0.2], [0.52, 0.6, -0.2], [-0.1, 0.3, 0.65], [0.2, 1.0, 0.12]
+  ];
+  for (let i = 0; i < offsets.length; i++) {
+    const b = new THREE.Mesh(i % 2 === 0 ? tetraGeo : octaGeo, i % 2 === 0 ? crust : hotGlow);
+    b.scale.setScalar(0.24 + (i % 2) * 0.12);
+    b.position.set(...offsets[i]);
+    b.rotation.set(0.4 + i * 0.5, i * 0.8, 0.3);
+    group.add(b);
+    bubbles.push({ mesh: b, baseScale: b.scale.x, phase: i * 1.3 });
+  }
+
+  const grille = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.9, 4), dark);
+  grille.position.set(0, -0.28, 0.35);
+  group.add(grille);
+
+  return { group, ventBase, ventCore, ventRing, bubbles, grille, side };
+}

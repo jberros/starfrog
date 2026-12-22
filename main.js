@@ -18,8 +18,17 @@ const NOVA_RADIUS = 30;              // smart-bomb kill radius
 const NOVA_DURATION = 1.15;          // shockwave expansion time
 const INTRO_DURATION = 3.5;          // cinematic stage intro fly-in (seconds)
 const INTRO_SWEEP_END = 2.15;        // front-quarter camera sweep end / swing behind ship
-const DAMAGE_BY_KIND = { bogey: 8, turret: 12, boss: 10, core: 12, homing: 14, homingRock: 12 };
+const DAMAGE_BY_KIND = {
+  bogey: 8, turret: 12, boss: 10, core: 12, homing: 14, homingRock: 12,
+  sniper: 12, dart: 8, saucer: 9, gunship: 10, barge: 9
+};
 const MAX_LAT_SPEED = 9.5;
+const SEEKER_TELEGRAPH = 0.95;
+const GEYSER_WARN = 1.2;
+const GEYSER_ERUPT = 1.0;
+const GEYSER_CYCLE = 3.4;
+const BULKHEAD_PERIOD = 2.6;
+const ENEMY_WAVE_TYPES = new Set(['bogey', 'dart', 'saucer', 'gunship', 'seeker', 'barge']);
 
 const SPEAKER_INDEX = { slippy: 0, toadsworth: 1, lily: 2 };
 const SPEAKER_FREQ = { slippy: 960, toadsworth: 520, lily: 760 };
@@ -44,6 +53,12 @@ function segDistSq(a, b, p) {
 function distVec(a, b) {
   const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+function rotateDirXY(dir, angle) {
+  // Rotate a direction vector around the Z axis (radial bolt spread in the XY lane)
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return new THREE.Vector3(dir.x * c - dir.y * s, dir.x * s + dir.y * c, dir.z).normalize();
 }
 
 function formatTime(sec) {
@@ -236,7 +251,12 @@ class Game {
       bogey: E.glowMat(0xff5a30),
       turret: E.glowMat(0xff3f92),
       boss: E.glowMat(0xff4c38),
-      core: E.glowMat(0xf83fd8)
+      core: E.glowMat(0xf83fd8),
+      dart: E.glowMat(0x86d7ff),
+      saucer: E.glowMat(0xb268ff),
+      gunship: E.glowMat(0xff8a32),
+      sniper: E.glowMat(0xff3f55),
+      barge: E.glowMat(0xffaa3a)
     };
     this.homingGeo = E.icoGeo;
     this.homingMat = E.glowMat(0xff6cff);
@@ -277,6 +297,7 @@ class Game {
       invertVal: document.getElementById('invertVal'),
       muteVal: document.getElementById('muteVal'),
       stageName: document.getElementById('stageName'),
+      phaseVal: document.getElementById('phaseVal'),
       progressVal: document.getElementById('progressVal'),
       bossHpFill: document.getElementById('bossHpFill'),
       bossHpVal: document.getElementById('bossHpVal'),
@@ -298,6 +319,9 @@ class Game {
       tallyRocks: document.getElementById('tallyRocks'),
       tallyRings: document.getElementById('tallyRings'),
       tallyGates: document.getElementById('tallyGates'),
+      tallyBulkheads: document.getElementById('tallyBulkheads'),
+      tallyMineClusters: document.getElementById('tallyMineClusters'),
+      tallyGeysers: document.getElementById('tallyGeysers'),
       tallyAccuracy: document.getElementById('tallyAccuracy'),
       tallyShield: document.getElementById('tallyShield'),
       tallyNova: document.getElementById('tallyNova'),
@@ -305,6 +329,7 @@ class Game {
       tallyTime: document.getElementById('tallyTime'),
       gameoverScore: document.getElementById('gameoverScore'),
       gameoverBogeys: document.getElementById('gameoverBogeys'),
+      gameoverSub: document.getElementById('gameoverSub'),
       gameoverTime: document.getElementById('gameoverTime')
     };
     el.portraitCtx = el.portraitCanvas.getContext('2d');
@@ -373,6 +398,15 @@ class Game {
     this.turrets = [];
     this.towers = [];
     this.rockClusters = [];
+    this.seekers = [];
+    this.arches = [];
+    this.slalomPillars = [];
+    this.debrisRings = [];
+    this.crates = [];
+    this.laserGates = [];
+    this.bulkheads = [];
+    this.mineClusters = [];
+    this.geysers = [];
     this.boss = null;
     this.bossSpawned = false;
     this.playerBolts = [];
@@ -396,11 +430,16 @@ class Game {
     this.commQueue = [];
     this.commActive = null;
     this.stageTime = 0;
+    this.phaseId = STAGE.phases ? STAGE.phases[0].id : STAGE.id;
     this.stats = {
-      shots: 0, hits: 0, bogeys: 0, mines: 0, turrets: 0, towers: 0, rocks: 0, rings: 0,
-      goldRings: 0, laserRings: 0, gates: 0, novasUsed: 0,
+      shots: 0, hits: 0, enemies: 0, bogeys: 0, mines: 0, turrets: 0, towers: 0, rocks: 0,
+      debrisRings: 0, rings: 0, goldRings: 0, laserRings: 0,
+      cratesCollected: 0, ringChainsCollected: 0,
+      gates: 0, laserGatesCleared: 0, bulkheadsCleared: 0,
+      mineClustersCleared: 0, geysersPassed: 0, novasUsed: 0,
       bossTurrets: 0, bossCores: 0, bossBonus: 0,
-      rolls: 0, deflects: 0, homingDown: 0
+      rolls: 0, deflects: 0, homingDown: 0,
+      darts: 0, saucers: 0, gunships: 0, gunshipPods: 0, seekers: 0, barges: 0
     };
     this.wingmen = [100, 100, 100];
     this.player = {
@@ -756,7 +795,7 @@ class Game {
     this.commQueue = [];
 
     this.setTextCached(this.el.gameoverScore, String(this.player.score));
-    this.setTextCached(this.el.gameoverBogeys, String(this.stats.bogeys));
+    this.setTextCached(this.el.gameoverBogeys, String(this.stats.enemies));
     this.setTextCached(this.el.gameoverSub, `SHIELDS DEPLETED — ${STAGE.name} RUN FAILED`);
     this.setTextCached(this.el.gameoverTime, formatTime(this.stageTime));
   }
@@ -782,13 +821,16 @@ class Game {
     this.setTextCached(this.el.tallyTitle, `STAGE ${this.stageIndex + 1} CLEAR`);
     this.setTextCached(this.el.tallySub, `${STAGE.name} — ${STAGE.bossName} DEFEATED`);
     this.setTextCached(this.el.tallyScore, String(this.player.score));
-    this.setTextCached(this.el.tallyBogeys, String(s.bogeys));
+    this.setTextCached(this.el.tallyBogeys, String(s.enemies));
     this.setTextCached(this.el.tallyMines, String(s.mines));
     this.setTextCached(this.el.tallyTurrets, String(s.turrets));
     this.setTextCached(this.el.tallyTowers, String(s.towers));
     this.setTextCached(this.el.tallyRocks, String(s.rocks));
-    this.setTextCached(this.el.tallyRings, `${s.goldRings} GOLD / ${s.laserRings} LASER`);
+    this.setTextCached(this.el.tallyRings, `${s.goldRings} GOLD / ${s.laserRings} LASER / ${s.cratesCollected} CRATES / ${s.ringChainsCollected} CHAINS`);
     this.setTextCached(this.el.tallyGates, `${s.gates} CLEARED`);
+    this.setTextCached(this.el.tallyBulkheads, String(s.bulkheadsCleared));
+    this.setTextCached(this.el.tallyMineClusters, String(s.mineClustersCleared));
+    this.setTextCached(this.el.tallyGeysers, String(s.geysersPassed));
     this.setTextCached(this.el.tallyAccuracy, `${acc}% (${s.hits}/${s.shots})`);
     this.setTextCached(this.el.tallyShield, `${Math.round(this.player.shields)}%`);
     this.setTextCached(this.el.tallyNova, `${s.novasUsed} USED / ${this.player.novaCount} LEFT`);
@@ -904,6 +946,15 @@ class Game {
     }, 30);
   }
 
+  currentPhase() {
+    const phases = STAGE.phases || [{ id: STAGE.id, name: STAGE.phaseName || STAGE.name, start: STAGE.startZ }];
+    let active = phases[0];
+    for (const ph of phases) {
+      if (this.player.z >= ph.start) active = ph;
+    }
+    return active;
+  }
+
   updateUI() {
     if (this.state !== 'playing') return;
     const el = this.el;
@@ -923,6 +974,8 @@ class Game {
     this.setTextCached(el.multVal, 'x' + p.multiplier);
     this.setTextCached(el.laserVal, STAGE.laserNames[p.laserLevel]);
     this.setTextCached(el.stageName, STAGE.name);
+    const phase = this.currentPhase();
+    this.setTextCached(el.phaseVal, `PHASE ${phase.id} — ${phase.name}`);
     this.setTextCached(el.progressVal, clamp(Math.round((p.z / STAGE.length) * 100), 0, 100) + '%');
 
     for (let i = 0; i < 3; i++) {
@@ -1485,11 +1538,24 @@ class Game {
         : d.type === 'turret' ? 40
         : d.type === 'tower' ? 44
         : d.type === 'rocks' ? 36
+        : d.type === 'arch' ? 38
+        : d.type === 'pillars' ? 38
+        : (d.type === 'debrisRing' || d.type === 'ringChain') ? 40
+        : d.type === 'crate' ? 30
+        : d.type === 'laserGate' ? 40
+        : d.type === 'bulkhead' ? 44
+        : d.type === 'mineCluster' ? 32
+        : d.type === 'geyser' ? 30
+        : d.type === 'dart' ? 24
+        : d.type === 'saucer' ? 26
+        : d.type === 'gunship' ? 26
+        : d.type === 'seeker' ? 24
+        : d.type === 'barge' ? 30
         : 22;
 
       if (pz >= d.z - lead) {
-        if (pz > d.z + 40 && d.type !== 'bogey') {
-          this.spawned[i] = true; // too late; skip silently
+        if (pz > d.z + 40 && !ENEMY_WAVE_TYPES.has(d.type)) {
+          this.spawned[i] = true; // too late; obstacle/collectible skipped silently
           continue;
         }
         this.spawned[i] = true;
@@ -1500,6 +1566,14 @@ class Game {
     // Boss: THE IRON HERON arrives when player approaches its arena
     if (!this.bossSpawned && pz >= STAGE.boss.z - STAGE.boss.triggerLead) {
       this.spawnBoss();
+    }
+
+    // Escalating phase radio cue (Stage 3 transitions into Phase 4 Core Approach & Boss)
+    const phase = this.currentPhase();
+    if (phase.id !== this.phaseId) {
+      this.phaseId = phase.id;
+      const line = STAGE.comms['phase' + phase.id];
+      if (line) this.sayOnce('phase' + phase.id, line[0], line[1]);
     }
   }
 
@@ -1532,17 +1606,47 @@ class Game {
         spawnZ: d.z, hitRadius: 1.3, phase: rand(0, 6.28)
       });
     } else if (d.type === 'turret') {
-      const mesh = E.buildTurret();
-      const turretY = STAGE.oceanY + 1.75;
-      mesh.group.position.set(d.x, turretY, d.z);
-      mesh.group.scale.setScalar(0.6); // ~40% smaller turret
+      const variant = d.variant || 'ground';
+      let mesh, posVector, barrelOffset, domeOffset, turretY, baseY;
+      let groupScale;
+      if (variant === 'rail') {
+        const side = d.side ?? (d.x >= 0 ? 1 : -1);
+        mesh = E.buildRailTurret(side);
+        turretY = d.y ?? 3.0;
+        mesh.group.position.set(d.x, turretY, d.z);
+        groupScale = 0.74;
+        barrelOffset = new THREE.Vector3(mesh.armX, 0.8, 0.35);
+        domeOffset = new THREE.Vector3(mesh.armX, 0.4, 0.1);
+        posVector = new THREE.Vector3(d.x + domeOffset.x, turretY + domeOffset.y, d.z + domeOffset.z);
+      } else if (variant === 'pillbox') {
+        mesh = E.buildPopUpPillbox();
+        baseY = STAGE.oceanY + 0.4;
+        mesh.group.position.set(d.x, baseY, d.z);
+        groupScale = 0.78;
+        barrelOffset = new THREE.Vector3(0, 1.9, 0.25);
+        domeOffset = new THREE.Vector3(0, 1.55, 0.15);
+        posVector = new THREE.Vector3(d.x, baseY + domeOffset.y, d.z + domeOffset.z);
+      } else {
+        mesh = E.buildTurret();
+        turretY = STAGE.oceanY + 1.75;
+        mesh.group.position.set(d.x, turretY, d.z);
+        groupScale = 0.6;
+        barrelOffset = new THREE.Vector3(0, 0.8, 0.1);
+        domeOffset = new THREE.Vector3(0, 0, 0);
+        posVector = new THREE.Vector3(d.x, turretY, d.z);
+      }
+      mesh.group.scale.setScalar(groupScale);
       this.dynamicRoot.add(mesh.group);
-      const posVector = new THREE.Vector3(d.x, turretY, d.z);
       this.turrets.push({
-        desc: d, group: mesh.group, barrelMesh: mesh.barrelMesh, glowMesh: mesh.glowMesh,
-        posVector, hp: 40, maxHp: 40, alive: true, spawnZ: d.z, hitRadius: 1.6,
-        fireTimer: rand(0.7, 2.2), cooldown: rand(2.2, 2.9), phase: rand(0, 6.28)
+        desc: d, variant, group: mesh.group, barrelMesh: mesh.barrelMesh, glowMesh: mesh.glowMesh,
+        domeMesh: mesh.dome || null,
+        posVector, barrelOffset, domeOffset, baseY: baseY ?? turretY, rise: 0.0,
+        hp: 40, maxHp: 40, alive: true, spawnZ: d.z, hitRadius: variant === 'ground' ? 1.6 : 1.4,
+        fireTimer: rand(0.7, 2.2),
+        cooldown: variant === 'ground' ? rand(2.2, 2.9) : rand(2.1, 2.8),
+        telegraphTimer: 0, armed: false, phase: rand(0, 6.28)
       });
+      if (variant === 'pillbox') audio.pillboxPop();
       this.sayOnce('turretHint', STAGE.comms.turretHint[0], STAGE.comms.turretHint[1]);
     } else if (d.type === 'bogey') {
       const xForm = [-8.4, -4.2, 0, 4.2, 8.4];
@@ -1586,7 +1690,7 @@ class Game {
         tilting: false, tilt: 0, tiltSpeed: 0,
         fallDir, tiltTargetAbs: Math.PI / 2 + 0.14,
         tiltTarget: fallDir * (Math.PI / 2 + 0.14),
-        toppled: false, triggerDist: 16, hitCooldown: 0,
+        toppled: false, triggerDist: d.triggerDist ?? 16, hitCooldown: 0,
         segPositions: [], aimPos: new THREE.Vector3()
       };
       tower.segPositions = this.computeTowerSegPositions(tower);
@@ -1605,6 +1709,265 @@ class Game {
         hitRadius: 2.7, collisionRadius: 2.55
       });
       this.sayOnce('rockHint', STAGE.comms.rockHint[0], STAGE.comms.rockHint[1]);
+    } else if (d.type === 'dart') {
+      this.spawnDartWave(d, d.formation || 'v', Math.min(d.count || 4, 5));
+      if (this.bogeyWaveCount === 1) {
+        this.say('slippy', STAGE.comms.bogey1[1]);
+      } else {
+        this.sayOnce('bogeyLater', STAGE.comms.bogeyLater[0], STAGE.comms.bogeyLater[1]);
+      }
+    } else if (d.type === 'saucer') {
+      const count = Math.min(Math.max(1, d.count || 2), 3);
+      const b = STAGE.bounds;
+      for (let i = 0; i < count; i++) {
+        const mesh = E.buildDiscSaucer();
+        mesh.group.scale.setScalar(0.8);
+        const relX = (i % 2 === 0 ? -6.2 : 6.2) + rand(-0.6, 0.6);
+        const relY = rand(-1.6, 1.8);
+        const x = clamp(this.player.x + relX, -b.x + 1.6, b.x - 1.6);
+        const y = clamp(this.player.y + relY, b.yMin + 1.2, b.yMax - 1.0);
+        const z = d.z + i * 0.7 + rand(-0.3, 0.3);
+        mesh.group.position.set(x, y, z);
+        this.dynamicRoot.add(mesh.group);
+        this.bogeys.push({
+          desc: d, archetype: 'saucer', mesh, hp: 18, maxHp: 18, alive: true,
+          spawnZ: d.z, phaseOffset: rand(0, 6.28), hitRadius: 1.85,
+          baseX: relX, baseY: relY,
+          fireTimer: rand(1.1, 2.0), cooldown: rand(2.1, 2.8),
+          strafePhase: i * 1.7, volleyCount: 0
+        });
+      }
+      this.sayOnce('saucerHint', STAGE.comms.saucerHint[0], STAGE.comms.saucerHint[1]);
+    } else if (d.type === 'gunship') {
+      const count = Math.min(Math.max(1, d.count || 1), 2);
+      const b = STAGE.bounds;
+      for (let i = 0; i < count; i++) {
+        const mesh = E.buildTwinPodGunship();
+        mesh.group.scale.setScalar(0.78);
+        const relX = (i % 2 === 0 ? -1.4 : 1.4) + rand(-0.7, 0.7);
+        const relY = rand(-0.8, 0.9);
+        const x = clamp(this.player.x + relX, -b.x + 1.5, b.x - 1.5);
+        const y = clamp(this.player.y + relY, b.yMin + 1.2, b.yMax - 1.0);
+        const z = d.z + i * 0.8;
+        mesh.group.position.set(x, y, z);
+        this.dynamicRoot.add(mesh.group);
+        const pods = [
+          { node: mesh.podL, glow: mesh.podLGlow, side: -1, localOffset: mesh.podL.position.clone() },
+          { node: mesh.podR, glow: mesh.podRGlow, side: 1, localOffset: mesh.podR.position.clone() }
+        ].map(pd => ({
+          node: pd.node, glow: pd.glow, side: pd.side, localOffset: pd.localOffset.clone(),
+          hp: 12, maxHp: 12, alive: true, hitRadius: 1.2,
+          worldPos: new THREE.Vector3(pd.localOffset.x, pd.localOffset.y, pd.localOffset.z).add(mesh.group.position)
+        }));
+        this.bogeys.push({
+          desc: d, archetype: 'gunship', mesh, hp: 46, maxHp: 46, alive: true,
+          spawnZ: d.z, phaseOffset: rand(0, 6.28), baseX: relX, baseY: relY,
+          hitRadius: 1.7, pods, volleyCount: 0,
+          fireTimer: rand(1.2, 2.3), cooldown: rand(2.5, 3.3)
+        });
+      }
+      this.sayOnce('gunshipHint', STAGE.comms.gunshipHint[0], STAGE.comms.gunshipHint[1]);
+    } else if (d.type === 'seeker') {
+      const count = Math.min(Math.max(1, d.count || 3), 4);
+      const b = STAGE.bounds;
+      const lanes = [-6.0, -2.2, 2.8, 6.2];
+      audio.seekerWhine();
+      for (let i = 0; i < count; i++) {
+        const mesh = E.buildKamikazeSeeker();
+        mesh.group.scale.setScalar(0.55);
+        const dx = lanes[i % lanes.length] + rand(-0.55, 0.55);
+        const x = clamp(this.player.x + dx, -b.x + 1.4, b.x - 1.4);
+        const y = clamp(1.4 + rand(-1.5, 1.5), b.yMin + 1.2, b.yMax - 1.0);
+        const z = d.z + i * 0.75 + rand(-0.25, 0.25);
+        mesh.group.position.set(x, y, z);
+        this.dynamicRoot.add(mesh.group);
+        this.seekers.push({
+          desc: d, mesh, hp: 9, maxHp: 9, alive: true, spawnZ: d.z, hitRadius: 1.35,
+          collisionRadius: 1.8, phaseOffset: rand(0, 6.28), homeX: x, homeY: y,
+          state: 'telegraph', telegraphTimer: rand(0.85, 1.05) + i * 0.12,
+          lockX: clamp(this.player.x + rand(-0.3, 0.3), -b.x + 1.4, b.x - 1.4),
+          lockY: clamp(this.player.y + rand(-0.3, 0.3), b.yMin + 1.2, b.yMax - 1.0),
+          dashSpeed: rand(24, 28),
+          prevPos: new THREE.Vector3(x, y, z)
+        });
+      }
+      this.sayOnce('seekerHint', STAGE.comms.seekerHint[0], STAGE.comms.seekerHint[1]);
+    } else if (d.type === 'barge') {
+      const mesh = E.buildMinelayerBarge();
+      mesh.group.scale.setScalar(0.78);
+      const b = STAGE.bounds;
+      const relX = rand(-2.4, 2.4);
+      const relY = rand(-0.6, 0.8);
+      const x = clamp(this.player.x + relX, -b.x + 2.0, b.x - 2.0);
+      const y = clamp(this.player.y + relY, b.yMin + 1.5, b.yMax - 1.2);
+      const z = d.z;
+      mesh.group.position.set(x, y, z);
+      this.dynamicRoot.add(mesh.group);
+      this.bogeys.push({
+        desc: d, archetype: 'barge', mesh, hp: 64, maxHp: 64, alive: true,
+        spawnZ: d.z, phaseOffset: rand(0, 6.28), baseX: relX, baseY: relY,
+        hitRadius: 2.1, minesLaid: 0, maxMines: Math.min(5, d.maxMines || 4),
+        layTimer: rand(0.9, 1.4), layCooldown: rand(1.5, 2.0), minePhase: rand(0, 6.28)
+      });
+      const escorts = Math.min(Math.max(0, d.escorts || 0), 4);
+      for (let i = 0; i < escorts; i++) {
+        const dartX = clamp(x + (i - (escorts - 1) / 2) * 2.6 + rand(-0.3, 0.3), -b.x + 1.2, b.x - 1.2);
+        const dartY = clamp(y + rand(-1.0, 1.2), b.yMin + 1.2, b.yMax - 0.9);
+        this.spawnEscortDart(d, dartX, dartY, z + 0.7 + i * 0.45, i);
+      }
+      this.sayOnce('bargeHint', STAGE.comms.bargeHint[0], STAGE.comms.bargeHint[1]);
+    } else if (d.type === 'arch') {
+      const span = d.span ?? 7.5;
+      const mesh = E.buildPlanetaryArch(span);
+      mesh.group.position.set(d.x, d.y, d.z);
+      mesh.group.rotation.z = (d.x < 0 ? -1 : 1) * 0.06;
+      this.dynamicRoot.add(mesh.group);
+      this.arches.push({
+        desc: d, mesh, group: mesh.group, glowNodes: mesh.glowNodes, blocks: mesh.blocks,
+        centerX: d.x, centerY: d.y, z: d.z, span, halfSpan: span / 2,
+        floorY: d.y - 1.7, depthZ: 1.6,
+        spawnZ: d.z, passed: false, alive: true, phase: rand(0, 6.28)
+      });
+      this.sayOnce('archHint', STAGE.comms.archHint[0], STAGE.comms.archHint[1]);
+    } else if (d.type === 'pillars') {
+      const cols = d.columns || [{ x: -5.2, z: -3.4 }, { x: 1.8, z: 0.2 }, { x: 6.6, z: 3.8 }];
+      const height = d.height ?? 17.2;
+      const baseY = STAGE.oceanY - 0.2;
+      for (let i = 0; i < cols.length; i++) {
+        const col = cols[i];
+        const mesh = E.buildSlalomPillar(height);
+        const zPos = d.z + col.z;
+        mesh.group.position.set(col.x, baseY, zPos);
+        this.dynamicRoot.add(mesh.group);
+        this.slalomPillars.push({
+          desc: d, mesh, group: mesh.group, segments: mesh.segments,
+          crown: mesh.crown, crownMat: mesh.crownMat,
+          basePos: new THREE.Vector3(col.x, baseY, zPos),
+          x: col.x, z: zPos, yBase: baseY, height,
+          radius: mesh.radius, collisionRadius: mesh.radius + 1.35,
+          spawnZ: d.z, alive: true, hitCooldown: 0, phase: rand(0, 6.28)
+        });
+      }
+      this.sayOnce('pillarsHint', STAGE.comms.pillarsHint[0], STAGE.comms.pillarsHint[1]);
+    } else if (d.type === 'debrisRing' || d.type === 'ringChain') {
+      this.spawnDebrisRingEntity(d);
+    } else if (d.type === 'crate') {
+      this.spawnCrateEntity(new THREE.Vector3(d.x, d.y, d.z), d, false);
+      this.sayOnce('crateHint', STAGE.comms.crateHint[0], STAGE.comms.crateHint[1]);
+    } else if (d.type === 'laserGate') {
+      const orientation = d.orientation === 'vertical' ? 'vertical' : 'horizontal';
+      const bounds = STAGE.bounds;
+      const fast = !!d.fast;
+      let halfSpan, centerX, centerY;
+      if (orientation === 'horizontal') {
+        halfSpan = Math.max(3.0, bounds.x - 1.25);
+        centerX = 0;
+        centerY = d.y ?? 0;
+      } else {
+        halfSpan = Math.max(3.0, (bounds.yMax - bounds.yMin) / 2 - 1.25);
+        centerX = d.x ?? 0;
+        centerY = (bounds.yMax + bounds.yMin) / 2;
+      }
+      const mesh = E.buildLaserGridGate(orientation, halfSpan, d.color || 'cyan');
+      const center = new THREE.Vector3(centerX, centerY, d.z);
+      mesh.group.position.copy(center);
+      this.dynamicRoot.add(mesh.group);
+      const nodeHp = fast ? 8 : 10;
+      const nodes = mesh.nodes.map(n => ({
+        node: n.node, bracket: n.bracket, mount: n.mount, core: n.core, glowRing: n.glowRing,
+        basePos: n.basePos.clone(), worldPos: n.basePos.clone().add(center),
+        hp: nodeHp, maxHp: nodeHp, alive: true, hitRadius: 1.25
+      }));
+      this.laserGates.push({
+        desc: d, mesh, group: mesh.group, orientation, center,
+        laneX: centerX, laneY: centerY, halfSpan,
+        beamMesh: mesh.beamMesh, beamMat: mesh.beamMat, nodes,
+        beamHalfWidth: 1.9, hp: nodeHp, alive: true, active: true, passed: false,
+        spawnZ: d.z, fast, phase: rand(0, 6.28), pulseRate: fast ? 6.2 : 3.4,
+        meshDead: false, nodeHp
+      });
+      this.sayOnce('laserGateHint', STAGE.comms.laserGateHint[0], STAGE.comms.laserGateHint[1]);
+    } else if (d.type === 'bulkhead') {
+      const bounds = STAGE.bounds;
+      const panelWidth = bounds.x + 2.4;
+      const panelHeight = (bounds.yMax - bounds.yMin) + 4.0;
+      const centerY = (bounds.yMax + bounds.yMin) / 2;
+      const mesh = E.buildBlastBulkhead(panelWidth, panelHeight);
+      const centerX = d.x ?? 0;
+      const center = new THREE.Vector3(centerX, centerY, d.z);
+      mesh.group.position.copy(center);
+      this.dynamicRoot.add(mesh.group);
+      this.bulkheads.push({
+        desc: d, mesh, group: mesh.group, panels: mesh.panels,
+        hub: mesh.hub, hubRing: mesh.hubRing, hubGlow: mesh.hubGlow,
+        panelWidth, panelHeight, centerX, centerY, centerZ: d.z, center,
+        minGap: 0.45, gapMargin: 0.55, maxGap: 4.3, period: BULKHEAD_PERIOD,
+        timingOffset: d.timingOffset ?? 0.0,
+        gapHalf: 4.3, openFraction: 1.0, prevOpenFraction: 1.0, hitCooldown: 0,
+        alive: true, passed: false, spawnZ: d.z, meshDead: false, phase: rand(0, 6.28)
+      });
+      audio.bulkheadSlide();
+      this.sayOnce('bulkheadHint', STAGE.comms.bulkheadHint[0], STAGE.comms.bulkheadHint[1]);
+    } else if (d.type === 'mineCluster') {
+      const count = Math.max(4, Math.min(6, Math.floor(d.count || 4)));
+      const seed = Math.floor(Math.abs(d.z) * 57 + Math.abs(d.x || 0) * 11 + count * 13);
+      const mesh = E.buildMineCluster(count, seed);
+      const center = new THREE.Vector3(d.x, d.y, d.z);
+      mesh.group.position.copy(center);
+      this.dynamicRoot.add(mesh.group);
+      const capHp = d.capHp ?? 10;
+      const capacitor = {
+        node: mesh.capacitorNode, mesh: mesh.capacitorMesh, glow: mesh.capacitorGlow,
+        ring: mesh.capacitorRing, mat: mesh.capacitorMat,
+        hp: capHp, maxHp: capHp, alive: true, hitRadius: 1.5,
+        worldPos: center.clone(), phaseOff: rand(0, 6.28)
+      };
+      const members = mesh.mines.map(m => ({
+        group: m.group, core: m.core, glow: m.glow, orbit: m.orbit, coreMat: m.coreMat,
+        localPos: m.localPos.clone(), basePos: m.localPos.clone(), angle: m.angle,
+        phase: m.phase, spin: m.spin,
+        worldPos: center.clone().add(m.localPos),
+        hp: 6, maxHp: 6, alive: true, hitRadius: 1.2
+      }));
+      const tethers = mesh.tethers.map(t => ({
+        mesh: t.mesh, mat: t.mat, mineIndex: t.mineIndex, baseOpacity: t.baseOpacity
+      }));
+      this.mineClusters.push({
+        desc: d, mesh, group: mesh.group, capacitor, members, tethers,
+        center, spawnZ: d.z, hollowRadius: 2.4, outerRadius: 6.4, hitCooldown: 0,
+        alive: true, phase: rand(0, 6.28), meshDead: false
+      });
+      this.sayOnce('mineClusterHint', STAGE.comms.mineClusterHint[0], STAGE.comms.mineClusterHint[1]);
+    } else if (d.type === 'geyser') {
+      const bounds = STAGE.bounds;
+      const side = d.side === 'ceiling' ? 'ceiling' : 'ground';
+      const mesh = E.buildThermalGeyser(side);
+      const ventY = side === 'ceiling' ? bounds.yMax + 0.2 : STAGE.oceanY + 1.0;
+      mesh.group.position.set(d.x, ventY, d.z);
+      mesh.group.scale.setScalar(0.95);
+      if (side === 'ceiling') mesh.group.rotation.x = Math.PI;
+      this.dynamicRoot.add(mesh.group);
+      const spanHeight = bounds.yMax - bounds.yMin;
+      const centerY = (bounds.yMax + bounds.yMin) / 2;
+      const colGeo = new THREE.CylinderGeometry(0.85, 1.25, spanHeight, 6);
+      const colMat = new THREE.MeshBasicMaterial({
+        color: side === 'ceiling' ? 0xffc24e : 0xff8a35,
+        transparent: true, opacity: 0.82, fog: false, depthWrite: false
+      });
+      const columnMesh = new THREE.Mesh(colGeo, colMat);
+      columnMesh.position.set(d.x, centerY, d.z);
+      columnMesh.visible = false;
+      this.dynamicRoot.add(columnMesh);
+      this.geysers.push({
+        desc: d, mesh, group: mesh.group, ventCore: mesh.ventCore, bubbles: mesh.bubbles,
+        ventRing: mesh.ventRing, ventX: d.x, ventY, ventZ: d.z, side, centerY,
+        columnMesh, columnMat: colMat, spanHeight,
+        spawnZ: d.z, spawnAge: 0, cycleAge: 0, state: 'warn', lastState: 'warn',
+        warnDuration: GEYSER_WARN, eruptDuration: GEYSER_ERUPT, cycleDuration: GEYSER_CYCLE,
+        laneHalfWidth: 2.4, alive: true, passed: false, phase: rand(0, 6.28), meshDead: false
+      });
+      audio.geyserWarn();
+      this.sayOnce('geyserHint', STAGE.comms.geyserHint[0], STAGE.comms.geyserHint[1]);
     } else if (d.type === 'mineHint') {
       // no-op placeholder
     }
@@ -1614,17 +1977,234 @@ class Game {
     }
   }
 
+
+  spawnDartWave(d, formation = 'v', count = 4) {
+    const bounds = STAGE.bounds;
+    const startZenith = Math.min(bounds.yMax - 1.0, 3.8);
+    const vXs = [-3.6, -1.8, 0.0, 1.8, 3.6];
+    const vYs = [0.9, 0.2, -0.5, 1.6, -1.1];
+    const corkscrew = formation === 'corkscrew';
+    for (let i = 0; i < count; i++) {
+      const mesh = E.buildInterceptorDart();
+      mesh.group.scale.setScalar(0.62);
+      let relX, relY, mz;
+      if (corkscrew) {
+        relX = ((i - (count - 1) / 2) * 3.2) + rand(-0.35, 0.35);
+        relY = startZenith * Math.cos(i * 1.15 + rand(0, 0.6));
+        mz = d.z + i * 0.95 + rand(-0.2, 0.2);
+      } else {
+        relX = vXs[i % vXs.length] + rand(-0.25, 0.25);
+        relY = vYs[i % vYs.length] + rand(-0.22, 0.22);
+        mz = d.z + i * 0.5 + rand(-0.18, 0.18);
+      }
+      const x = clamp(this.player.x + relX, -bounds.x + 1.4, bounds.x - 1.4);
+      const y = clamp(this.player.y + relY, bounds.yMin + 1.1, bounds.yMax - 1.0);
+      mesh.group.position.set(x, y, mz);
+      mesh.group.rotation.z = corkscrew ? i * 0.7 : (i % 2 ? 0.12 : -0.12);
+      this.dynamicRoot.add(mesh.group);
+      this.bogeys.push({
+        desc: d, archetype: 'dart', formation, mesh, hp: 11, maxHp: 11, alive: true,
+        spawnZ: d.z, phaseOffset: rand(0, 6.28), hitRadius: 1.35,
+        baseX: relX, baseY: relY,
+        fireTimer: rand(0.7, 1.5), cooldown: rand(1.4, 2.1),
+        volleyCount: 0, weaveIndex: i,
+        weaveAmp: corkscrew ? Math.min(2.6, bounds.yMax - 1.4) : 0.8,
+        weaveAmpX: corkscrew ? 1.6 : 0.4,
+        weaveSpeed: corkscrew ? 2.2 : 0.85
+      });
+    }
+    this.bogeyWaveCount++;
+  }
+
+  spawnEscortDart(d, x, y, z, index) {
+    const mesh = E.buildInterceptorDart();
+    mesh.group.scale.setScalar(0.58);
+    mesh.group.position.set(x, y, z);
+    mesh.group.rotation.z = index * 0.45;
+    this.dynamicRoot.add(mesh.group);
+    this.bogeys.push({
+      desc: d, archetype: 'dart', formation: 'escort', mesh, hp: 11, maxHp: 11, alive: true,
+      spawnZ: z, phaseOffset: rand(0, 6.28), hitRadius: 1.35,
+      baseX: x - this.player.x, baseY: y - this.player.y,
+      fireTimer: rand(0.9, 1.7), cooldown: rand(1.6, 2.3), volleyCount: 0,
+      weaveIndex: index, weaveAmp: 1.1, weaveAmpX: 0.7, weaveSpeed: 1.5
+    });
+  }
+
+  spawnDebrisRingEntity(d) {
+    const hollow = d.hollow ?? 3.4;
+    const outer = d.outer ?? 5.8;
+    const seed = Math.floor(Math.abs(d.z) * 41 + Math.abs(d.x || 0) * 13 + (d.type === 'ringChain' ? 97 : 31));
+    const mesh = E.buildDebrisRing(seed, hollow, outer, 10);
+    const center = new THREE.Vector3(d.x ?? 0, d.y ?? 0, d.z);
+    mesh.group.position.copy(center);
+    this.dynamicRoot.add(mesh.group);
+    const ring = {
+      desc: d, mesh, group: mesh.group, ringGroup: mesh.ringGroup, chunks: mesh.chunks,
+      center: center.clone(), hollowRadius: hollow, outerRadius: outer, hitRadius: outer,
+      hp: 30, maxHp: 30, alive: true, spawnZ: d.z, passed: false,
+      phase: rand(0, 6.28), spinSpeed: 1.9, meshDead: false, hitCooldown: 0,
+      chain: d.type === 'ringChain'
+    };
+    this.debrisRings.push(ring);
+
+    if (d.type === 'ringChain') {
+      const ringKind = d.ringKind || 'gold';
+      const ringMesh = E.buildRing(ringKind);
+      ringMesh.group.position.copy(center);
+      this.dynamicRoot.add(ringMesh.group);
+      this.rings.push({
+        desc: { type: 'ring', kind: ringKind }, mesh: ringMesh, kind: ringKind, radius: 2.55,
+        center: center.clone(), alive: true, passed: false, meshDead: false,
+        ringChain: true, chainOwner: ring
+      });
+      if (d.withCrate !== false) {
+        this.spawnCrateEntity(center.clone(), { type: 'crate', withRingChain: true }, true);
+      }
+      this.sayOnce('ringChainHint', STAGE.comms.ringChainHint[0], STAGE.comms.ringChainHint[1]);
+    } else {
+      const item = d.innerItem || 'gold';
+      if (item === 'crate') {
+        this.spawnCrateEntity(center.clone(), { type: 'crate', fromDebrisRing: true }, true);
+      } else {
+        const ringMesh = E.buildRing(item);
+        ringMesh.group.position.copy(center);
+        this.dynamicRoot.add(ringMesh.group);
+        this.rings.push({
+          desc: { type: 'ring', kind: item }, mesh: ringMesh, kind: item, radius: 2.55,
+          center: center.clone(), passed: false, meshDead: false, fromDebrisRing: true
+        });
+      }
+      this.sayOnce('debrisRingHint', STAGE.comms.debrisRingHint[0], STAGE.comms.debrisRingHint[1]);
+    }
+  }
+
+  spawnCrateEntity(center, desc, fromHidden = false) {
+    const mesh = E.buildSupplyCrate();
+    mesh.group.scale.setScalar(0.85);
+    mesh.group.position.copy(center);
+    this.dynamicRoot.add(mesh.group);
+    this.crates.push({
+      desc, mesh, group: mesh.group, center: center.clone(), radius: 2.25,
+      spawnZ: center.z, alive: true, passed: false, phase: rand(0, 6.28),
+      meshDead: false, fromHidden
+    });
+  }
+
   spawnBoss() {
     if (this.boss) return;
     const cfg = STAGE.boss;
     const kind = cfg.kind || 'heron';
     const centerZ = cfg.z;
 
-    // Clear any lingering bogey fodder as the dreadnought arrives
+    // Clear any lingering hostiles and course hazards as the dreadnought arrives,
+    // keeping the boss arena clean and leaving no unfair leftover walls behind.
     for (const bg of this.bogeys) {
       if (bg.alive) {
         bg.alive = false;
         this.dynamicRoot.remove(bg.mesh.group);
+      }
+    }
+    for (const seeker of this.seekers) {
+      if (seeker.alive) {
+        seeker.alive = false;
+        this.dynamicRoot.remove(seeker.mesh.group);
+      }
+    }
+    for (const t of this.turrets) {
+      if (t.alive) {
+        t.alive = false;
+        this.dynamicRoot.remove(t.group);
+      }
+    }
+    for (const a of this.arches) {
+      if (a.alive) { a.alive = false; a.passed = true; this.dynamicRoot.remove(a.group); }
+    }
+    for (const p of this.slalomPillars) {
+      if (p.alive) { p.alive = false; this.dynamicRoot.remove(p.group); }
+    }
+    for (const ring of this.debrisRings) {
+      if (ring.alive) {
+        ring.alive = false;
+        ring.passed = true;
+        this.dynamicRoot.remove(ring.group);
+      }
+    }
+    for (const crate of this.crates) {
+      if (crate.alive) {
+        crate.alive = false;
+        crate.passed = true;
+        this.dynamicRoot.remove(crate.group);
+      }
+    }
+    for (const lg of this.laserGates) {
+      if (lg.alive) {
+        lg.alive = false;
+        lg.passed = true;
+        this.dynamicRoot.remove(lg.group);
+      }
+    }
+    for (const bh of this.bulkheads) {
+      if (bh.alive) {
+        bh.alive = false;
+        bh.passed = true;
+        this.dynamicRoot.remove(bh.group);
+      }
+    }
+    for (const mc of this.mineClusters) {
+      if (mc.alive) {
+        mc.alive = false;
+        mc.meshDead = true;
+        this.dynamicRoot.remove(mc.group);
+      }
+    }
+    for (const gy of this.geysers) {
+      if (gy.alive) {
+        gy.alive = false;
+        gy.passed = true;
+        gy.columnMesh.visible = false;
+        this.dynamicRoot.remove(gy.group);
+        this.dynamicRoot.remove(gy.columnMesh);
+      }
+    }
+    for (const tower of this.towers) {
+      if (tower.alive) {
+        tower.alive = false;
+        this.dynamicRoot.remove(tower.group);
+      }
+    }
+    for (const m of this.mines) {
+      if (m.alive) {
+        m.alive = false;
+        this.dynamicRoot.remove(m.mesh.group);
+      }
+    }
+    for (const rc of this.rockClusters) {
+      if (rc.alive) {
+        rc.alive = false;
+        this.dynamicRoot.remove(rc.group);
+      }
+    }
+    for (const ring of this.rings) {
+      if (!ring.meshDead) {
+        ring.meshDead = true;
+        ring.passed = true;
+        this.dynamicRoot.remove(ring.mesh.group);
+      }
+    }
+    for (const gate of this.gates) {
+      if (!gate.meshDead) {
+        gate.meshDead = true;
+        gate.passed = true;
+        this.dynamicRoot.remove(gate.mesh.group);
+      }
+    }
+    for (const crate of this.crates) {
+      if (crate.alive) {
+        crate.alive = false;
+        crate.meshDead = true;
+        crate.passed = true;
+        this.dynamicRoot.remove(crate.group);
       }
     }
 
@@ -1778,6 +2358,18 @@ class Game {
   updateCrossings() {
     const p = this.player;
     const prevZ = p.prevZ;
+    const deflectOrDamage = (dmg, pos) => {
+      if (p.rollTimer > 0) {
+        this.stats.deflects++;
+        this.addScore(20);
+        audio.deflect();
+        this.spawnBurst(pos.clone(), 0x8ff6ff, 5, 0.24, 0.45, 0.55, 1.6);
+        return true;
+      }
+      audio.hit();
+      this.damagePlayer(dmg, pos.clone());
+      return false;
+    };
 
     for (const gate of this.gates) {
       gate.mesh.group.rotation.z = this.globalTime * 0.75 + gate.phase;
@@ -1805,6 +2397,7 @@ class Game {
     }
 
     for (const ring of this.rings) {
+      if (ring.meshDead) continue;
       ring.mesh.group.rotation.z = this.globalTime * 1.15;
       ring.mesh.core.scale.setScalar(0.34 * (1 + 0.2 * Math.sin(this.globalTime * 5)));
       if (ring.passed) continue;
@@ -1819,11 +2412,167 @@ class Game {
         ring.meshDead = true;
       }
     }
+
+    // OBSTACLE 3 — Spinning Asteroid / Debris Rings: hollow center and outside lanes are safe
+    for (const ring of this.debrisRings) {
+      if (ring.passed || ring.meshDead) continue;
+      if (prevZ < ring.center.z && p.z >= ring.center.z) {
+        ring.passed = true;
+        if (ring.alive) {
+          const dx = p.x - ring.center.x, dy = p.y - ring.center.y;
+          const radial = Math.hypot(dx, dy);
+          const inRingBand = radial >= ring.hollowRadius - 0.25 && radial <= ring.outerRadius + 0.65;
+          if (inRingBand && ring.hitCooldown <= 0) {
+            ring.hitCooldown = 0.75;
+            deflectOrDamage(12, new THREE.Vector3(p.x, p.y, p.z));
+            if (this.state !== 'playing') return;
+          } else if (!inRingBand) {
+            this.addScore(25);
+          }
+        }
+        ring.alive = false;
+        ring.meshDead = true;
+        this.dynamicRoot.remove(ring.group);
+      }
+    }
+
+    // Interactive supply crates hidden in rings / corridors
+    for (const crate of this.crates) {
+      if (crate.passed || crate.meshDead) continue;
+      if (prevZ < crate.center.z && p.z >= crate.center.z) {
+        crate.passed = true;
+        const dx = p.x - crate.center.x, dy = p.y - crate.center.y;
+        if (dx * dx + dy * dy <= crate.radius * crate.radius) {
+          this.collectCrateEntity(crate);
+        }
+        crate.alive = false;
+        crate.meshDead = true;
+        this.dynamicRoot.remove(crate.group);
+      }
+    }
+
+    // OBSTACLE 4 — Laser Grid Gates: beam lane hits, or shoot nodes for bonus
+    for (const lg of this.laserGates) {
+      if (lg.passed || lg.meshDead) continue;
+      if (prevZ < lg.center.z && p.z >= lg.center.z) {
+        lg.passed = true;
+        if (lg.active) {
+          const inBeam = lg.orientation === 'horizontal'
+            ? Math.abs(p.y - lg.laneY) <= lg.beamHalfWidth
+            : Math.abs(p.x - lg.laneX) <= lg.beamHalfWidth;
+          if (inBeam) {
+            deflectOrDamage(12, new THREE.Vector3(p.x, p.y, p.z));
+            if (this.state !== 'playing') return;
+          } else {
+            this.addScore(20);
+          }
+        }
+        lg.alive = false;
+        lg.meshDead = true;
+        this.dynamicRoot.remove(lg.group);
+      }
+    }
+
+    // OBSTACLE 5 — Sliding Blast Bulkheads: time the open center gap
+    for (const bh of this.bulkheads) {
+      if (bh.passed || bh.meshDead) continue;
+      if (prevZ < bh.center.z && p.z >= bh.center.z) {
+        bh.passed = true;
+        const dx = Math.abs(p.x - bh.centerX);
+        const gapOpen = bh.gapHalf - bh.gapMargin;
+        if (bh.openFraction >= 0.25 && dx <= gapOpen) {
+          this.stats.bulkheadsCleared++;
+          this.addScore(120);
+          this.flashScreen('#ffd05f', 0.16);
+          this.spawnBurst(new THREE.Vector3(p.x, p.y, p.z), 0xffe36c, 8, 0.28, 0.6, 1.0, 1.8);
+          audio.bulkheadFly();
+          this.say('toadsworth', STAGE.comms.bulkheadClear[1]);
+        } else {
+          deflectOrDamage(14, new THREE.Vector3(p.x, p.y, p.z));
+          if (this.state !== 'playing') return;
+        }
+        bh.alive = false;
+        bh.meshDead = true;
+        this.dynamicRoot.remove(bh.group);
+      }
+    }
+
+    // OBSTACLE 6 — Tethered Mine Clusters: sniped capacitor chains clear the cluster
+    for (const mc of this.mineClusters) {
+      if (mc.passed || mc.meshDead) continue;
+      if (prevZ < mc.center.z && p.z >= mc.center.z) {
+        mc.passed = true;
+        if (mc.alive) {
+          const dx = p.x - mc.center.x, dy = p.y - mc.center.y;
+          const radial = Math.hypot(dx, dy);
+          if (radial >= mc.hollowRadius && radial <= mc.outerRadius && mc.hitCooldown <= 0) {
+            mc.hitCooldown = 0.75;
+            deflectOrDamage(16, new THREE.Vector3(p.x, p.y, p.z));
+            if (this.state !== 'playing') return;
+          } else if (radial < mc.hollowRadius || radial > mc.outerRadius) {
+            this.addScore(25);
+          }
+        }
+        mc.alive = false;
+        mc.meshDead = true;
+        this.dynamicRoot.remove(mc.group);
+      }
+    }
+
+    // OBSTACLE 7 — Thermal Geysers: erupting vertical plasma lane hits
+    for (const gy of this.geysers) {
+      if (gy.passed || gy.meshDead) continue;
+      if (prevZ < gy.ventZ && p.z >= gy.ventZ) {
+        gy.passed = true;
+        const dx = Math.abs(p.x - gy.ventX);
+        if (gy.state === 'erupt' && dx <= gy.laneHalfWidth) {
+          deflectOrDamage(14, new THREE.Vector3(p.x, p.y, p.z));
+          gy.alive = false;
+          gy.meshDead = true;
+          gy.columnMesh.visible = false;
+          this.dynamicRoot.remove(gy.group);
+          this.dynamicRoot.remove(gy.columnMesh);
+          if (this.state !== 'playing') return;
+        } else {
+          this.stats.geysersPassed++;
+          this.addScore(80);
+          this.flashScreen('#ffcf73', 0.16);
+          this.say('toadsworth', STAGE.comms.geyserCleared[1]);
+        }
+        gy.alive = false;
+        gy.meshDead = true;
+        gy.state = 'passed';
+        gy.columnMesh.visible = false;
+        this.dynamicRoot.remove(gy.group);
+        this.dynamicRoot.remove(gy.columnMesh);
+      }
+    }
+
+    // OBSTACLE 1A — Planetary arches: overhead rock bridge, duck under the underside
+    for (const arch of this.arches) {
+      if (arch.passed || !arch.alive) continue;
+      if (prevZ < arch.z && p.z >= arch.z) {
+        arch.passed = true;
+        const dx = Math.abs(p.x - arch.centerX);
+        const underBridge = p.y >= arch.floorY;
+        if (dx <= arch.halfSpan + 0.65 && underBridge) {
+          deflectOrDamage(12, new THREE.Vector3(p.x, p.y, p.z));
+          if (this.state !== 'playing') return;
+        } else {
+          this.addScore(25);
+        }
+        arch.alive = false;
+        this.dynamicRoot.remove(arch.group);
+      }
+    }
   }
 
   collectRing(ring) {
     const p = this.player;
     this.registerHit();
+    if (ring.ringChain) {
+      this.stats.ringChainsCollected++;
+    }
     if (ring.kind === 'gold') {
       p.shields = Math.min(100, p.shields + 30);
       for (let i = 0; i < this.wingmen.length; i++) this.wingmen[i] = Math.min(100, this.wingmen[i] + 12);
@@ -1846,6 +2595,25 @@ class Game {
       const line = p.laserLevel === 2 ? STAGE.comms.laserRing : STAGE.comms.laserRing3;
       this.say(line[0], line[1]);
     }
+  }
+
+  collectCrateEntity(crate) {
+    const p = this.player;
+    this.registerHit();
+    crate.alive = false;
+    crate.passed = true;
+    crate.meshDead = true;
+    p.shields = Math.min(100, p.shields + 28);
+    for (let i = 0; i < this.wingmen.length; i++) this.wingmen[i] = Math.min(100, this.wingmen[i] + 10);
+    p.laserLevel = Math.min(3, p.laserLevel + 1);
+    this.addScore(220);
+    this.stats.cratesCollected++;
+    audio.crate();
+    audio.shieldsUp();
+    audio.ringChime('laser');
+    this.flashScreen('#6fefb0', 0.22);
+    this.spawnBurst(crate.center.clone(), 0x6fffc0, 12, 0.35, 0.8, 1.5, 2.6);
+    this.say('toadsworth', STAGE.comms.crateCollected[1]);
   }
 
   // -----------------------------------------------------------------------
@@ -1891,7 +2659,7 @@ class Game {
       if (!tr.alive) continue;
 
       // Missed turret disappears once player passes it
-      if (this.player.z > tr.spawnZ + 14) {
+      if (this.player.z > tr.spawnZ + 16) {
         tr.alive = false;
         this.dynamicRoot.remove(tr.group);
         continue;
@@ -1901,18 +2669,46 @@ class Game {
       if (dir.lengthSq() < 1e-6) dir.set(0, -1, 0);
       dir.normalize();
       E.pointAlong(tr.barrelMesh, dir);
-      tr.glowMesh.scale.setScalar(0.46 * (1 + 0.3 * Math.sin(t * 6 + tr.phase)));
-
-      tr.fireTimer -= dt;
       const dz = tr.posVector.z - this.player.z;
-      if (tr.fireTimer <= 0 && dz >= 1 && dz <= 44) {
-        tr.fireTimer = tr.cooldown * rand(0.85, 1.15);
-        const pivot = tr.posVector.clone().add(new THREE.Vector3(0, 0.48, 0.06));
-        const dirp = playerPos.clone().sub(pivot);
-        if (dirp.lengthSq() < 1e-6) dirp.copy(dir);
-        dirp.normalize();
-        const spawnPos = pivot.clone().addScaledVector(dirp, 0.63);
-        this.enemyBoltAt('turret', spawnPos, playerPos, 20.5, false, 0.08);
+      tr.fireTimer -= dt;
+
+      if (tr.variant === 'ground') {
+        tr.glowMesh.scale.setScalar(0.46 * (1 + 0.3 * Math.sin(t * 6 + tr.phase)));
+        if (tr.fireTimer <= 0 && dz >= 1 && dz <= 44) {
+          tr.fireTimer = tr.cooldown * rand(0.85, 1.15);
+          const pivot = tr.posVector.clone().add(new THREE.Vector3(0, 0.48, 0.06));
+          const dirp = playerPos.clone().sub(pivot);
+          if (dirp.lengthSq() < 1e-6) dirp.copy(dir);
+          dirp.normalize();
+          const spawnPos = pivot.clone().addScaledVector(dirp, 0.63);
+          this.enemyBoltAt('turret', spawnPos, playerPos, 20.5, false, 0.08);
+        }
+      } else {
+        // Rail turrets and pop-up pillboxes telegraph, lock a lane, then snipe
+        if (!tr.armed && tr.fireTimer <= 0 && dz >= 1 && dz <= 46) {
+          tr.armed = true;
+          tr.telegraphTimer = 0.45;
+          tr.lockTarget = playerPos.clone();
+          audio.turretLock();
+        }
+        tr.telegraphTimer = Math.max(0, tr.telegraphTimer - dt);
+        const telegraphBoost = tr.armed
+          ? 1.65 + 0.35 * Math.sin(t * 20 + tr.phase)
+          : 1 + 0.3 * Math.sin(t * 6 + tr.phase);
+        tr.glowMesh.scale.setScalar(0.46 * telegraphBoost);
+        if (tr.armed && tr.telegraphTimer <= 0) {
+          const pivot = tr.posVector.clone().add(new THREE.Vector3(0, 0.48, 0.06));
+          const dirp = tr.lockTarget.clone().sub(pivot);
+          if (dirp.lengthSq() < 1e-6) dirp.copy(dir);
+          dirp.normalize();
+          const spawnPos = pivot.clone().addScaledVector(dirp, 0.63);
+          this.enemyBoltAt('sniper', spawnPos, tr.lockTarget.clone(), tr.variant === 'rail' ? 27 : 25, false, 0.1);
+          tr.armed = false;
+          tr.fireTimer = tr.cooldown * rand(0.85, 1.15);
+        }
+        if (tr.variant === 'pillbox' && tr.domeMesh) {
+          tr.domeMesh.position.y = tr.domeOffset.y + 0.24 * Math.sin(t * 2.6 + tr.phase);
+        }
       }
     }
   }
@@ -1921,6 +2717,7 @@ class Game {
     const t = this.globalTime;
     const p = this.player;
     const playerPos = this.playerPos;
+    const bounds = STAGE.bounds;
     for (const bg of this.bogeys) {
       if (!bg.alive) continue;
 
@@ -1932,33 +2729,179 @@ class Game {
       }
 
       const off = t + bg.phaseOffset;
-      const relZ = 8.5 + 4.0 * Math.sin(off * 0.9);
-      const relX = bg.baseX + 2.1 * Math.sin(off * 1.6);
-      const relY = bg.baseY + 1.3 * Math.cos(off * 1.8);
-      const targetX = clamp(p.x + relX, -STAGE.bounds.x + 0.6, STAGE.bounds.x - 0.6);
-      const targetY = clamp(p.y + relY, STAGE.bounds.yMin + 0.9, STAGE.bounds.yMax - 0.9);
-      const targetZ = p.z + relZ;
-
       const g = bg.mesh.group;
       const pos = g.position;
-      const follow = Math.min(1, dt * 3.6);
-      pos.x += (targetX - pos.x) * follow;
-      pos.y += (targetY - pos.y) * follow;
-      pos.z += (targetZ - pos.z) * follow;
-
+      const terrainFollow = Math.min(1, dt * 3.4);
       const dir = playerPos.clone().sub(pos);
       const len = dir.length();
-      if (len > 1e-4) E.pointAlong(g, dir.clone());
+      const dirN = len > 1e-4 ? dir.clone().normalize() : new THREE.Vector3(0, 0, -1);
 
-      bg.mesh.eye.scale.setScalar(0.32 * (1 + 0.2 * Math.sin(t * 7 + bg.phaseOffset)));
-      bg.mesh.engine.scale.setScalar(0.26 * (1 + 0.25 * Math.sin(t * 6 + bg.phaseOffset)));
+      if (bg.archetype === 'dart') {
+        // Agile weavers: readable V formations in Stage 1, corkscrew weave later
+        const speed = bg.weaveSpeed ?? 0.85;
+        const relX = bg.baseX + (bg.weaveAmpX ?? 0.4) * Math.sin(off * speed * 1.12 + bg.weaveIndex * 0.7);
+        const relY = bg.baseY + (bg.weaveAmp ?? 0.8) * Math.cos(off * speed * 1.45 + bg.weaveIndex * 0.5);
+        const relZ = bg.formation === 'v'
+          ? 9.2 + 2.4 * Math.sin(off * 0.75 + bg.phaseOffset)
+          : 7.2 + 3.1 * Math.sin(off * speed * 1.2 + bg.phaseOffset);
+        const targetX = clamp(p.x + relX, -bounds.x + 0.7, bounds.x - 0.7);
+        const targetY = clamp(p.y + relY, bounds.yMin + 0.9, bounds.yMax - 0.9);
+        const targetZ = p.z + relZ;
+        pos.x += (targetX - pos.x) * terrainFollow;
+        pos.y += (targetY - pos.y) * terrainFollow;
+        pos.z += (targetZ - pos.z) * terrainFollow;
+        if (len > 1e-4) E.pointAlong(g, dir.clone());
+        bg.mesh.eye.scale.setScalar(0.27 * (1 + 0.28 * Math.sin(t * 8 + bg.phaseOffset)));
+        bg.mesh.engine.scale.setScalar(0.23 * (1 + 0.34 * Math.sin(t * 7 + bg.phaseOffset)));
+        bg.mesh.wingL.rotation.z = Math.sin(off * 1.4 + bg.weaveIndex) * 0.08;
+        bg.mesh.wingR.rotation.z = -Math.sin(off * 1.4 + bg.weaveIndex) * 0.08;
 
-      bg.fireTimer -= dt;
-      if (bg.fireTimer <= 0 && len < 48) {
-        bg.fireTimer = bg.cooldown * rand(0.85, 1.15);
-        const dirN = dir.clone().normalize();
-        const spawnPos = pos.clone().addScaledVector(dirN, 1.15);
-        this.enemyBoltAt('bogey', spawnPos, playerPos, 22 + rand(-1, 2), false, 0.1);
+        bg.fireTimer -= dt;
+        if (bg.fireTimer <= 0 && len < 46) {
+          bg.fireTimer = bg.cooldown * rand(0.85, 1.15);
+          const spawnPos = pos.clone().addScaledVector(dirN, 1.2);
+          this.enemyBoltAt('dart', spawnPos, playerPos, 27 + rand(-1, 2), false, 0.085);
+          bg.volleyCount++;
+        }
+      } else if (bg.archetype === 'saucer') {
+        // Strafing disc saucer: glides horizontally across the corridor, radial 4-bolt burst
+        const relX = Math.sin(off * 0.8 + bg.strafePhase) * 3.4;
+        const relY = bg.baseY + 1.15 * Math.sin(off * 1.1 + bg.phaseOffset);
+        const relZ = 8.2 + 2.2 * Math.sin(off * 0.7 + bg.phaseOffset);
+        const targetX = clamp(p.x + relX, -bounds.x + 1.0, bounds.x - 1.0);
+        const targetY = clamp(p.y + relY, bounds.yMin + 0.9, bounds.yMax - 0.9);
+        const targetZ = p.z + relZ;
+        pos.x += (targetX - pos.x) * terrainFollow;
+        pos.y += (targetY - pos.y) * terrainFollow;
+        pos.z += (targetZ - pos.z) * terrainFollow;
+        if (len > 1e-4) E.pointAlong(g, dir.clone());
+        bg.mesh.spinGroup.rotation.z += dt * 2.6;
+        bg.mesh.coreGlow.scale.setScalar(0.54 * (1 + 0.26 * Math.sin(t * 6 + bg.phaseOffset)));
+        bg.mesh.glowNodes.forEach((n, k) => {
+          n.scale.setScalar(0.24 * (1 + 0.22 * Math.sin(t * 7 + bg.phaseOffset + k * 1.1)));
+        });
+
+        bg.fireTimer -= dt;
+        if (bg.fireTimer <= 0 && len < 44) {
+          bg.fireTimer = bg.cooldown * rand(0.85, 1.15);
+          const radialDirs = [
+            new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0),
+            new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0)
+          ];
+          for (const rd of radialDirs) {
+            const spawnPos = pos.clone().addScaledVector(rd, 1.45);
+            spawnPos.z = pos.z + 0.35;
+            const targetPos = playerPos.clone().addScaledVector(rd, 1.9);
+            this.enemyBoltAt('saucer', spawnPos, targetPos, 26, false, 0.05);
+          }
+          bg.volleyCount++;
+        }
+      } else if (bg.archetype === 'gunship') {
+        // Armored bruiser: hovers mid-corridor, fires 3-way spread volleys from hull + pod wings
+        const relX = bg.baseX + 1.5 * Math.sin(off * 0.65);
+        const relY = bg.baseY + 0.7 * Math.cos(off * 0.9);
+        const relZ = 9.0 + 1.4 * Math.sin(off * 0.75 + bg.phaseOffset);
+        const targetX = clamp(p.x + relX, -bounds.x + 1.0, bounds.x - 1.0);
+        const targetY = clamp(p.y + relY, bounds.yMin + 0.9, bounds.yMax - 0.9);
+        const targetZ = p.z + relZ;
+        pos.x += (targetX - pos.x) * terrainFollow;
+        pos.y += (targetY - pos.y) * terrainFollow;
+        pos.z += (targetZ - pos.z) * terrainFollow;
+        if (len > 1e-4) E.pointAlong(g, dir.clone());
+        bg.mesh.eye.scale.setScalar(0.28 * (1 + 0.25 * Math.sin(t * 7 + bg.phaseOffset)));
+        bg.mesh.engineGlowL.scale.setScalar(0.42 * (1 + 0.25 * Math.sin(t * 6 + bg.phaseOffset)));
+        bg.mesh.engineGlowR.scale.setScalar(0.42 * (1 + 0.25 * Math.sin(t * 6 + bg.phaseOffset + 0.7)));
+
+        // Keep pod hit volumes aligned with the rotating hull
+        for (const pd of bg.pods) {
+          pd.worldPos.copy(pd.localOffset).applyQuaternion(g.quaternion).add(pos);
+          if (pd.alive) {
+            pd.glow.scale.setScalar(0.36 * (1 + 0.28 * Math.sin(t * 7 + bg.phaseOffset)));
+          }
+        }
+
+        bg.fireTimer -= dt;
+        if (bg.fireTimer <= 0 && len < 46) {
+          bg.fireTimer = bg.cooldown * rand(0.85, 1.15);
+          const centerDir = new THREE.Vector3(0, 0, -1);
+          const spawnPos = pos.clone().addScaledVector(dirN, 1.55);
+          // Tri-directional spread volley: hull centre bolt plus flanking pod bolts
+          const podsAlive = bg.pods.filter(pd => pd.alive);
+          const leftPod = podsAlive.find(pd => pd.side === -1);
+          const rightPod = podsAlive.find(pd => pd.side === 1);
+          if (leftPod) {
+            const target = playerPos.clone().add(new THREE.Vector3(-1.8, 0, 0));
+            this.enemyBoltAt('gunship', leftPod.worldPos.clone().addScaledVector(dirN, 0.7), target, 25, false, 0.05);
+          }
+          if (rightPod) {
+            const target = playerPos.clone().add(new THREE.Vector3(1.8, 0, 0));
+            this.enemyBoltAt('gunship', rightPod.worldPos.clone().addScaledVector(dirN, 0.7), target, 25, false, 0.05);
+          }
+          if (podsAlive.length === 0) {
+            // Pods shredded: hull still fires a single aimed bolt
+            this.enemyBoltAt('gunship', spawnPos, playerPos, 24, false, 0.08);
+          } else {
+            this.enemyBoltAt('gunship', spawnPos, playerPos, 24, false, 0.08);
+          }
+          bg.volleyCount++;
+        }
+      } else if (bg.archetype === 'barge') {
+        // Slow bulky carrier: lays floating proximity mines behind itself
+        const relX = bg.baseX + 2.1 * Math.sin(off * 0.42 + bg.phaseOffset);
+        const relY = bg.baseY + 0.85 * Math.cos(off * 0.65 + bg.phaseOffset);
+        const relZ = 7.4 + 1.6 * Math.sin(off * 0.5 + bg.phaseOffset);
+        const targetX = clamp(p.x + relX, -bounds.x + 2.0, bounds.x - 2.0);
+        const targetY = clamp(p.y + relY, bounds.yMin + 1.1, bounds.yMax - 1.0);
+        const targetZ = p.z + relZ;
+        pos.x += (targetX - pos.x) * Math.min(1, dt * 2.6);
+        pos.y += (targetY - pos.y) * Math.min(1, dt * 2.6);
+        pos.z += (targetZ - pos.z) * Math.min(1, dt * 2.6);
+        if (len > 1e-4) E.pointAlong(g, dir.clone());
+        bg.mesh.eye.scale.setScalar(0.32 * (1 + 0.25 * Math.sin(t * 5 + bg.phaseOffset)));
+        bg.mesh.dispenserGlow.scale.setScalar(0.38 * (1 + 0.28 * Math.sin(t * 6 + bg.minePhase)));
+        bg.mesh.engineGlowL.scale.setScalar(0.4 * (1 + 0.22 * Math.sin(t * 4 + bg.phaseOffset)));
+        bg.mesh.engineGlowR.scale.setScalar(0.4 * (1 + 0.22 * Math.sin(t * 4 + bg.phaseOffset + 0.6)));
+
+        bg.layTimer -= dt;
+        if (bg.layTimer <= 0 && bg.minesLaid < bg.maxMines) {
+          bg.layTimer = bg.layCooldown * rand(0.85, 1.15);
+          const dispenserLocal = new THREE.Vector3(0, -0.45, -2.55);
+          const dispenserWorld = dispenserLocal.clone().applyQuaternion(g.quaternion).add(pos);
+          dispenserWorld.x = clamp(dispenserWorld.x, -bounds.x + 1.2, bounds.x - 1.2);
+          dispenserWorld.y = clamp(dispenserWorld.y, bounds.yMin + 0.9, bounds.yMax - 0.9);
+          dispenserWorld.z = pos.z + dispenserWorld.z - pos.z; // keep exact local offset depth
+          const m = E.buildMine();
+          m.group.scale.setScalar(0.62);
+          m.group.position.copy(dispenserWorld);
+          m.group.rotation.set(rand(0, 6.28), rand(0, 6.28), rand(0, 6.28));
+          this.dynamicRoot.add(m.group);
+          this.mines.push({
+            desc: { type: 'mine' }, mesh: m, hp: 8, maxHp: 8, alive: true,
+            spawnZ: bg.spawnZ, hitRadius: 1.3, phase: rand(0, 6.28), bargeMine: true
+          });
+          bg.minesLaid++;
+          audio.bargeMine();
+        }
+      } else {
+        // Legacy bogey fallback (baseline crimson squadron)
+        const relZ = 8.5 + 4.0 * Math.sin(off * 0.9);
+        const relX = bg.baseX + 2.1 * Math.sin(off * 1.6);
+        const relY = bg.baseY + 1.3 * Math.cos(off * 1.8);
+        const targetX = clamp(p.x + relX, -bounds.x + 0.6, bounds.x - 0.6);
+        const targetY = clamp(p.y + relY, bounds.yMin + 0.9, bounds.yMax - 0.9);
+        const targetZ = p.z + relZ;
+        pos.x += (targetX - pos.x) * terrainFollow;
+        pos.y += (targetY - pos.y) * terrainFollow;
+        pos.z += (targetZ - pos.z) * terrainFollow;
+        if (len > 1e-4) E.pointAlong(g, dir.clone());
+        bg.mesh.eye.scale.setScalar(0.32 * (1 + 0.2 * Math.sin(t * 7 + bg.phaseOffset)));
+        bg.mesh.engine.scale.setScalar(0.26 * (1 + 0.25 * Math.sin(t * 6 + bg.phaseOffset)));
+        bg.fireTimer -= dt;
+        if (bg.fireTimer <= 0 && len < 48) {
+          bg.fireTimer = bg.cooldown * rand(0.85, 1.15);
+          const spawnPos = pos.clone().addScaledVector(dirN, 1.15);
+          this.enemyBoltAt('bogey', spawnPos, playerPos, 22 + rand(-1, 2), false, 0.1);
+        }
       }
     }
   }
@@ -2125,6 +3068,375 @@ class Game {
         this.shatterRockCluster(rc);
         this.damagePlayer(16, rc.center.clone());
         if (this.state !== 'playing') return;
+      }
+    }
+  }
+
+
+  updateDebrisRings(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    const playerPos = this.playerPos;
+    for (const ring of this.debrisRings) {
+      if (!ring.alive) continue;
+      if (ring.passed || ring.meshDead || p.z > ring.center.z + 36) {
+        ring.alive = false;
+        this.dynamicRoot.remove(ring.group);
+        continue;
+      }
+
+      ring.mesh.ringGroup.rotation.z += dt * ring.spinSpeed;
+      ring.mesh.ringGroup.rotation.x = Math.sin(t * 0.85 + ring.phase) * 0.10;
+
+      ring.mesh.hollowRing.scale.setScalar(1 + 0.07 * Math.sin(t * 4 + ring.phase));
+      ring.mesh.hollowRing.material.opacity = 0.35 + 0.12 * Math.sin(t * 3.3 + ring.phase);
+      ring.mesh.outerRing.scale.setScalar(1 + 0.05 * Math.sin(t * 2.6 + ring.phase));
+      ring.mesh.outerRing.material.opacity = 0.32 + 0.12 * Math.sin(t * 4.4 + ring.phase);
+      for (const chunk of ring.mesh.chunks) {
+        chunk.mesh.rotation.x += dt * chunk.spin * 0.8;
+        chunk.mesh.rotation.y += dt * chunk.spin * 0.6;
+        chunk.mesh.rotation.z += dt * chunk.spin;
+      }
+
+      ring.hitCooldown = Math.max(0, ring.hitCooldown - dt);
+      const dzp = Math.abs(p.z - ring.center.z);
+      if (dzp <= 2.2 && ring.hitCooldown <= 0) {
+        const dx = p.x - ring.center.x, dy = p.y - ring.center.y;
+        const radial = Math.hypot(dx, dy);
+        if (radial >= ring.hollowRadius - 0.25 && radial <= ring.outerRadius + 0.65) {
+          ring.hitCooldown = 0.75;
+          if (p.rollTimer > 0) {
+            this.stats.deflects++;
+            this.addScore(20);
+            audio.deflect();
+            this.spawnBurst(playerPos.clone(), 0x8ff6ff, 5, 0.24, 0.45, 0.55, 1.6);
+          } else {
+            audio.hit();
+            this.spawnBurst(playerPos.clone(), 0xff9a55, 6, 0.28, 0.55, 0.9, 2.0);
+            this.damagePlayer(12, playerPos.clone());
+            if (this.state !== 'playing') return;
+          }
+        }
+      }
+    }
+  }
+
+  updateSeekers(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    const playerPos = this.playerPos;
+    for (const sk of this.seekers) {
+      if (!sk.alive) continue;
+      if (p.z > sk.spawnZ + 55) {
+        sk.alive = false;
+        this.dynamicRoot.remove(sk.mesh.group);
+        continue;
+      }
+
+      const off = t + sk.phaseOffset;
+      const g = sk.mesh.group;
+      const pos = g.position;
+
+      if (sk.state === 'telegraph') {
+        sk.telegraphTimer -= dt;
+        pos.x = sk.homeX + Math.sin(off * 4.2) * 0.18;
+        pos.y = sk.homeY + Math.sin(off * 3.1 + 0.7) * 0.22;
+        pos.z = sk.spawnZ + Math.sin(off * 2.1) * 0.35;
+        const aimDir = new THREE.Vector3(sk.lockX - pos.x, sk.lockY - pos.y, p.z - pos.z);
+        if (aimDir.lengthSq() < 1e-6) aimDir.set(0, 0, -1);
+        aimDir.normalize();
+        E.pointAlong(g, aimDir);
+        g.rotation.z += Math.sin(off * 5.2) * 0.24;
+        sk.mesh.eye.scale.setScalar(0.34 * (1 + 0.48 * Math.sin(t * 16 + sk.phaseOffset)));
+        sk.mesh.engine.scale.setScalar(0.2 * (1 + 0.55 * Math.sin(t * 14 + sk.phaseOffset)));
+        sk.mesh.spikes.forEach((s, k) => {
+          s.rotation.x += dt * (2.2 + k * 0.35) * (k % 2 ? 1 : -1);
+        });
+        if (sk.telegraphTimer <= 0) {
+          sk.state = 'dash';
+          audio.seekerDash();
+        }
+      } else if (sk.state === 'dash') {
+        const dir = new THREE.Vector3(sk.lockX - pos.x, sk.lockY - pos.y, p.z - pos.z);
+        if (dir.lengthSq() < 1e-6) dir.set(0, 0, -1);
+        dir.normalize();
+        pos.addScaledVector(dir, sk.dashSpeed * dt);
+        E.pointAlong(g, dir.clone());
+        sk.mesh.eye.scale.setScalar(0.34 * (1 + 0.4 * Math.sin(t * 15 + sk.phaseOffset)));
+        sk.mesh.engine.scale.setScalar(0.2 * (1 + 0.45 * Math.sin(t * 12 + sk.phaseOffset)));
+
+        if (distVec(pos, playerPos) <= sk.collisionRadius) {
+          if (p.rollTimer > 0) {
+            this.stats.deflects++;
+            this.addScore(20);
+            audio.deflect();
+            this.spawnBurst(pos.clone(), 0x8ff6ff, 6, 0.28, 0.5, 0.7, 1.8);
+            sk.alive = false;
+            this.dynamicRoot.remove(g);
+            continue;
+          }
+          audio.explode();
+          this.spawnBurst(pos.clone(), 0xffd75a, 8, 0.34, 0.7, 1.1, 2.3);
+          this.spawnBurst(pos.clone(), 0xc92636, 4, 0.24, 0.5, 0.8, 1.7);
+          this.flashScreen('#ffb44f', 0.15);
+          sk.alive = false;
+          this.dynamicRoot.remove(g);
+          this.damagePlayer(18, pos.clone());
+          if (this.state !== 'playing') return;
+          continue;
+        }
+        if (pos.z <= p.z - 0.2) {
+          // Missed the locked lane and slipped behind the ship
+          sk.alive = false;
+          this.dynamicRoot.remove(g);
+        }
+      }
+    }
+  }
+
+  updateArches(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    for (const arch of this.arches) {
+      if (!arch.alive) continue;
+      if (arch.passed || p.z > arch.z + 25) {
+        arch.alive = false;
+        arch.passed = true;
+        this.dynamicRoot.remove(arch.group);
+        continue;
+      }
+      arch.group.rotation.z = (arch.centerX < 0 ? -1 : 1) * (0.06 + Math.sin(t * 0.9 + arch.phase) * 0.06);
+      arch.glowNodes.forEach((g, k) => {
+        g.scale.setScalar(0.32 * (1 + 0.35 * Math.sin(t * 7 + arch.phase + k * 1.25)));
+        g.rotation.z += dt * (1.2 + k * 0.3);
+      });
+      arch.blocks.forEach((b, k) => {
+        b.rotation.x += dt * 0.07 * (k % 2 ? -1 : 1);
+        b.rotation.y += dt * 0.05 * (k % 3 ? 1 : -1);
+      });
+    }
+  }
+
+  updateSlalomPillars(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    const playerPos = this.playerPos;
+    for (const pil of this.slalomPillars) {
+      if (!pil.alive) continue;
+      if (pil.meshDead || pil.passed || p.z > pil.z + pil.collisionRadius * 2.4) {
+        pil.alive = false;
+        this.dynamicRoot.remove(pil.group);
+        continue;
+      }
+
+      pil.group.rotation.z = Math.sin(t * 1.3 + pil.phase) * 0.02;
+      pil.crown.scale.setScalar(0.72 * (1 + 0.32 * Math.sin(t * 6 + pil.phase)));
+      pil.crown.rotation.z += dt * 1.6;
+      pil.segments.forEach((seg, k) => {
+        seg.mesh.rotation.x = Math.sin(t * 1.9 + pil.phase + k * 0.8) * 0.025;
+      });
+
+      pil.hitCooldown = Math.max(0, pil.hitCooldown - dt);
+      if (pil.hitCooldown <= 0) {
+        const dx = p.x - pil.x, dz = p.z - pil.z;
+        const rr = pil.collisionRadius;
+        if (dx * dx + dz * dz <= rr * rr) {
+          pil.hitCooldown = 0.75;
+          if (p.rollTimer > 0) {
+            this.stats.deflects++;
+            this.addScore(20);
+            audio.deflect();
+            this.spawnBurst(playerPos.clone(), 0x8ff6ff, 5, 0.24, 0.45, 0.55, 1.6);
+          } else {
+            audio.hit();
+            this.spawnBurst(playerPos.clone(), 0xff9a55, 6, 0.28, 0.55, 0.9, 2.0);
+            this.damagePlayer(13, playerPos.clone());
+            if (this.state !== 'playing') return;
+          }
+        }
+      }
+    }
+  }
+
+  updateLaserGates(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    for (const lg of this.laserGates) {
+      if (!lg.alive) continue;
+      if (lg.passed || lg.meshDead || p.z > lg.spawnZ + 45) {
+        lg.alive = false;
+        this.dynamicRoot.remove(lg.group);
+        continue;
+      }
+      if (lg.active) {
+        lg.beamMat.opacity = 0.76 + 0.16 * Math.sin(t * lg.pulseRate + lg.phase);
+        const thick = 1 + 0.16 * Math.sin(t * lg.pulseRate * 0.5 + lg.phase);
+        const beamLen = Math.max(1, lg.halfSpan * 2);
+        if (lg.orientation === 'horizontal') lg.beamMesh.scale.set(beamLen, thick, thick);
+        else lg.beamMesh.scale.set(thick, beamLen, thick);
+        lg.nodes.forEach((n, k) => {
+          n.core.scale.setScalar(0.55 * (1 + 0.28 * Math.sin(t * 8 + lg.phase + k * 1.4)));
+          n.glowRing.scale.setScalar(1 + 0.14 * Math.sin(t * lg.pulseRate + k * 0.9));
+          n.glowRing.material.opacity = 0.62 + 0.18 * Math.sin(t * lg.pulseRate + lg.phase);
+          n.node.rotation.z = Math.sin(t * 0.8 + lg.phase + k) * 0.12;
+        });
+      }
+    }
+  }
+
+  updateBulkheads(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    for (const bh of this.bulkheads) {
+      if (!bh.alive) continue;
+      if (bh.passed || bh.meshDead || p.z > bh.centerZ + 40) {
+        bh.alive = false;
+        this.dynamicRoot.remove(bh.group);
+        continue;
+      }
+
+      bh.openFraction = 0.5 + 0.5 * Math.sin((t + bh.timingOffset) * (Math.PI * 2 / bh.period));
+      if ((bh.openFraction > 0.25 && bh.prevOpenFraction <= 0.25) ||
+          (bh.openFraction < 0.20 && bh.prevOpenFraction >= 0.20)) {
+        audio.bulkheadSlide();
+      }
+      bh.prevOpenFraction = bh.openFraction;
+      bh.gapHalf = bh.minGap + (bh.maxGap - bh.minGap) * bh.openFraction;
+      bh.hitCooldown = Math.max(0, bh.hitCooldown - dt);
+      const panelOffset = bh.gapHalf + bh.panelWidth / 2;
+
+      bh.panels.forEach((panel, k) => {
+        panel.node.position.x = panel.side * panelOffset;
+        panel.node.rotation.z = Math.sin(t * 1.8 + bh.phase + k * 0.7) * 0.03;
+        panel.edgeStrip.material.opacity = 0.55 + 0.35 * bh.openFraction;
+        panel.edgeStrip.scale.x = 1 + 0.14 * Math.sin(t * 8 + bh.phase + k);
+        panel.tooth.rotation.z += dt * 1.4 * (k % 2 ? 1 : -1);
+      });
+      bh.hub.rotation.z += dt * 0.9;
+      bh.hubRing.rotation.z -= dt * 1.6;
+      bh.hubRing.material.opacity = 0.35 + 0.45 * bh.openFraction;
+      bh.hubGlow.scale.setScalar(0.42 * (1 + 0.35 * Math.sin(t * 9 + bh.phase)));
+    }
+  }
+
+  updateMineClusters(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    const playerPos = this.playerPos;
+    for (const mc of this.mineClusters) {
+      if (!mc.alive) continue;
+      if (mc.passed || mc.meshDead || p.z > mc.spawnZ + 50) {
+        mc.alive = false;
+        this.dynamicRoot.remove(mc.group);
+        continue;
+      }
+
+      mc.hitCooldown = Math.max(0, mc.hitCooldown - dt);
+      const off = t + mc.phase;
+
+      mc.capacitor.node.rotation.z += dt * 0.9;
+      mc.capacitor.ring.rotation.z -= dt * 1.35;
+      mc.capacitor.glow.scale.setScalar(0.52 * (1 + 0.38 * Math.sin(t * 6 + mc.phase)));
+      mc.capacitor.mesh.scale.setScalar(1.05 * (1 + 0.07 * Math.sin(t * 4 + mc.phase)));
+      mc.capacitor.ring.material.opacity = 0.72 + 0.12 * Math.sin(t * 5 + mc.phase);
+
+      mc.members.forEach((m, idx) => {
+        if (!m.alive) return;
+        const spinAngle = m.angle + off * 0.45 + Math.sin(off * 0.9 + m.phase) * 0.08;
+        m.localPos.set(
+          Math.cos(spinAngle) * mc.mesh.radius,
+          Math.sin(spinAngle) * mc.mesh.radius,
+          Math.sin(off * 1.1 + m.phase) * 0.22
+        );
+        m.group.position.copy(m.localPos);
+        m.worldPos.copy(m.localPos).add(mc.center);
+        m.group.rotation.z += dt * (0.9 + m.spin * 0.3);
+        m.glow.scale.setScalar(0.42 * (1 + 0.28 * Math.sin(t * 7 + m.phase)));
+        if (m.orbit) m.orbit.rotation.z += dt * m.spin;
+        const tx = mc.tethers.find(tt => tt.mineIndex === idx);
+        if (tx && tx.mesh.visible) {
+          const dir = m.localPos.clone();
+          const len = dir.length();
+          if (len > 1e-4) {
+            dir.normalize();
+            tx.mesh.scale.set(1, 1, Math.max(0.2, len));
+            tx.mesh.position.copy(m.localPos.clone().multiplyScalar(0.5));
+            E.pointAlong(tx.mesh, dir);
+            tx.mat.opacity = 0.56 + 0.24 * Math.sin(t * 5 + m.phase);
+          }
+        }
+      });
+
+      const dzp = Math.abs(p.z - mc.center.z);
+      if (dzp <= 2.3 && mc.hitCooldown <= 0) {
+        const dx = p.x - mc.center.x, dy = p.y - mc.center.y;
+        const radial = Math.hypot(dx, dy);
+        if (radial >= mc.hollowRadius && radial <= mc.outerRadius) {
+          mc.hitCooldown = 0.75;
+          if (p.rollTimer > 0) {
+            this.stats.deflects++;
+            this.addScore(20);
+            audio.deflect();
+            this.spawnBurst(playerPos.clone(), 0x8ff6ff, 5, 0.24, 0.45, 0.55, 1.6);
+          } else {
+            audio.hit();
+            this.spawnBurst(playerPos.clone(), 0xff9a55, 6, 0.28, 0.55, 0.9, 2.0);
+            this.damagePlayer(16, playerPos.clone());
+            if (this.state !== 'playing') return;
+          }
+        }
+      }
+    }
+  }
+
+  updateGeysers(dt) {
+    const t = this.globalTime;
+    const p = this.player;
+    for (const gy of this.geysers) {
+      if (!gy.alive) continue;
+      if (gy.passed || gy.meshDead) continue;
+      gy.spawnAge += dt;
+      gy.cycleAge = gy.spawnAge % gy.cycleDuration;
+      gy.lastState = gy.state;
+      if (gy.cycleAge < gy.warnDuration) gy.state = 'warn';
+      else if (gy.cycleAge < gy.warnDuration + gy.eruptDuration) gy.state = 'erupt';
+      else gy.state = 'cooldown';
+
+      if (gy.state === 'warn' && gy.lastState !== 'warn') audio.geyserWarn();
+      if (gy.state === 'erupt' && gy.lastState !== 'erupt') {
+        audio.geyserErupt();
+        gy.columnMesh.visible = true;
+      }
+      if (gy.state !== 'erupt') gy.columnMesh.visible = false;
+
+      gy.ventCore.scale.setScalar(
+        0.55 * (gy.state === 'erupt'
+          ? 1.7 + 0.35 * Math.sin(t * 18 + gy.phase)
+          : 1 + 0.45 * Math.sin(t * 13 + gy.phase))
+      );
+      gy.ventRing.material.opacity = gy.state === 'erupt' ? 0.88 : 0.6;
+      gy.ventRing.scale.setScalar(1 + (gy.state === 'erupt' ? 0.45 : 0.16) * Math.sin(t * 11 + gy.phase));
+      gy.bubbles.forEach((b, k) => {
+        b.mesh.scale.setScalar(
+          b.baseScale * (gy.state === 'erupt'
+            ? 1.8
+            : 1 + 0.65 * Math.sin(t * 10 + gy.phase + k * 1.7))
+        );
+        b.mesh.rotation.x += dt * (gy.state === 'erupt' ? 4.5 : 2.0);
+      });
+      gy.group.rotation.z = gy.state === 'erupt'
+        ? Math.sin(t * 12 + gy.phase) * 0.04
+        : Math.sin(t * 2.1 + gy.phase) * 0.025;
+      if (gy.state === 'erupt') {
+        gy.columnMat.opacity = 0.74 + 0.18 * Math.sin(t * 16 + gy.phase);
+        const thick = 1 + 0.14 * Math.sin(t * 14 + gy.phase);
+        gy.columnMesh.scale.set(thick, 1, thick);
+      }
+      if (p.z > gy.spawnZ + 45) {
+        gy.alive = false;
+        gy.columnMesh.visible = false;
+        this.dynamicRoot.remove(gy.group);
+        this.dynamicRoot.remove(gy.columnMesh);
       }
     }
   }
@@ -2771,14 +4083,205 @@ class Game {
   killBogey(bg) {
     if (!bg.alive) return;
     bg.alive = false;
+    this.stats.enemies++;
     this.stats.bogeys++;
-    this.addScore(150);
+    let score = 150;
+    let primaryColor = 0xff643c;
+    let secondaryColor = 0xffb450;
+    const arch = bg.archetype || 'bogey';
+    if (arch === 'dart') {
+      score = 130; this.stats.darts++;
+      primaryColor = 0x86d7ff; secondaryColor = 0xff8a31;
+    } else if (arch === 'saucer') {
+      score = 170; this.stats.saucers++;
+      primaryColor = 0xb268ff; secondaryColor = 0x7be9ff;
+    } else if (arch === 'gunship') {
+      score = 220; this.stats.gunships++;
+      primaryColor = 0xff8a32; secondaryColor = 0x8fd7ff;
+      for (const pd of bg.pods) { pd.alive = false; pd.node.visible = false; }
+    } else if (arch === 'barge') {
+      score = 300; this.stats.barges++;
+      primaryColor = 0xffaa3a; secondaryColor = 0xffc45a;
+    }
+    this.addScore(score);
     const pos = bg.mesh.group.position.clone();
-    this.spawnBurst(pos, 0xff643c, 9, 0.4, 0.8, 1.3, 2.8);
-    this.spawnBurst(pos, 0xffb450, 4, 0.26, 0.55, 0.8, 2.0);
+    this.spawnBurst(pos, primaryColor, arch === 'barge' ? 12 : 9, 0.4, 0.8, 1.3, 2.8);
+    this.spawnBurst(pos, secondaryColor, 4, 0.26, 0.55, 0.8, 2.0);
     audio.explode();
     this.flashScreen('#ff9a55', 0.16);
     this.dynamicRoot.remove(bg.mesh.group);
+  }
+
+  damageGunshipPod(bg, pod, dmg) {
+    if (!bg.alive || !pod.alive) return;
+    pod.hp -= dmg;
+    if (pod.hp <= 0) { pod.hp = 0; this.killGunshipPod(bg, pod); }
+  }
+
+  killGunshipPod(bg, pod) {
+    if (!pod.alive) return;
+    pod.alive = false;
+    pod.node.visible = false;
+    this.stats.gunshipPods++;
+    this.addScore(40);
+    this.spawnBurst(pod.worldPos.clone(), 0x8fd7ff, 8, 0.35, 0.7, 1.2, 2.4);
+    this.spawnBurst(pod.worldPos.clone(), 0xffb450, 4, 0.25, 0.5, 0.8, 1.8);
+    audio.pillboxPop();
+    audio.explode();
+    this.flashScreen('#ffe36c', 0.15);
+  }
+
+  damageDebrisRing(ring, dmg) {
+    if (!ring.alive) return;
+    ring.hp -= dmg;
+    if (ring.hp <= 0) { ring.hp = 0; this.killDebrisRing(ring); }
+  }
+
+  killDebrisRing(ring) {
+    if (!ring.alive) return;
+    ring.alive = false;
+    ring.passed = true;
+    ring.meshDead = true;
+    this.stats.debrisRings++;
+    this.stats.rocks++;
+    const center = ring.center.clone();
+    const ringQuat = ring.mesh.ringGroup.quaternion.clone();
+    for (const chunk of ring.mesh.chunks) {
+      const pos = chunk.basePos.clone().applyQuaternion(ringQuat).add(center);
+      const mesh = new THREE.Mesh(chunk.mesh.geometry, chunk.mesh.material);
+      mesh.scale.copy(chunk.baseScale);
+      const vel = this.randomUnitDir().multiplyScalar(rand(2.8, 6.0));
+      vel.y += rand(0.8, 2.0);
+      const spin = new THREE.Vector3(rand(5, 10), rand(5, 10), rand(5, 10));
+      this.spawnDebrisMesh(mesh, pos, vel, spin, rand(1.4, 2.2), 3.0);
+      this.spawnBurst(pos, 0x9ca6b2, 4, 0.24, 0.55, 0.8, 1.8);
+    }
+    audio.rockShatter();
+    audio.explode();
+    this.flashScreen('#ffd79a', 0.16);
+    this.spawnBurst(center, 0xffb46a, 10, 0.38, 0.8, 1.7, 2.9);
+    this.addScore(ring.chain ? 300 : 180);
+    if (ring.chain) {
+      for (const r of this.rings) {
+        if (r.chainOwner === ring && r.alive && !r.meshDead) {
+          r.passed = true;
+          r.meshDead = true;
+          this.collectRing(r);
+          this.dynamicRoot.remove(r.mesh.group);
+        }
+      }
+      for (const crate of this.crates) {
+        if (crate.fromHidden && crate.alive && !crate.meshDead &&
+            Math.abs(crate.center.z - ring.center.z) < 0.05) {
+          this.collectCrateEntity(crate);
+          this.dynamicRoot.remove(crate.group);
+        }
+      }
+      this.addScore(250);
+      this.say('lily', STAGE.comms.ringChainClear[1]);
+    }
+    this.dynamicRoot.remove(ring.group);
+  }
+
+  damageLaserGateNode(lg, node, dmg) {
+    if (!lg.alive || !lg.active || !node.alive) return;
+    node.hp -= dmg;
+    if (node.hp <= 0) { node.hp = 0; this.killLaserGateNode(lg, node); }
+  }
+
+  killLaserGateNode(lg, node) {
+    if (!lg.alive || !lg.active) return;
+    lg.active = false;
+    lg.beamMesh.visible = false;
+    lg.beamMat.opacity = 0;
+    for (const n of lg.nodes) {
+      n.alive = false;
+      n.node.visible = false;
+    }
+    this.stats.laserGatesCleared++;
+    this.addScore(200);
+    this.spawnBurst(node.worldPos.clone(), 0x8ff3ff, 10, 0.35, 0.75, 1.3, 2.6);
+    audio.laserGateDown();
+    this.flashScreen('#d9f8ff', 0.18);
+    this.say('lily', STAGE.comms.laserGateDown[1]);
+  }
+
+  damageMineClusterCapacitor(mc, dmg) {
+    if (!mc.alive || !mc.capacitor.alive) return;
+    mc.capacitor.hp -= dmg;
+    if (mc.capacitor.hp <= 0) {
+      mc.capacitor.hp = 0;
+      this.killMineClusterChain(mc);
+    }
+  }
+
+  killMineClusterChain(mc) {
+    if (!mc.alive) return;
+    mc.capacitor.alive = false;
+    mc.capacitor.node.visible = false;
+    let cleared = 0;
+    for (const m of mc.members) {
+      if (!m.alive) continue;
+      m.alive = false;
+      m.group.visible = false;
+      this.stats.mines++;
+      cleared++;
+      this.spawnBurst(m.worldPos.clone(), 0xff8b3f, 7, 0.34, 0.7, 1.3, 2.4);
+      this.spawnBurst(m.worldPos.clone(), 0xffd77a, 4, 0.24, 0.5, 0.9, 1.8);
+    }
+    for (const t of mc.tethers) {
+      t.mesh.visible = false;
+      t.mat.opacity = 0;
+    }
+    mc.alive = false;
+    mc.meshDead = true;
+    mc.passed = true;
+    this.stats.mineClustersCleared++;
+    this.addScore(250 + cleared * 25);
+    this.spawnBurst(mc.capacitor.worldPos.clone(), 0xff4a2e, 12, 0.42, 0.85, 1.5, 2.9);
+    audio.mineClusterChain();
+    audio.explode();
+    this.flashScreen('#ff8f4f', 0.18);
+    this.say('lily', STAGE.comms.mineClusterChain[1]);
+    this.dynamicRoot.remove(mc.group);
+  }
+
+  damageMineClusterMember(mc, member, dmg) {
+    if (!mc.alive || !member.alive) return;
+    member.hp -= dmg;
+    if (member.hp <= 0) { member.hp = 0; this.killMineClusterMember(mc, member); }
+  }
+
+  killMineClusterMember(mc, member) {
+    if (!member.alive) return;
+    member.alive = false;
+    member.group.visible = false;
+    this.stats.mines++;
+    this.addScore(30);
+    this.spawnBurst(member.worldPos.clone(), 0xffa64c, 6, 0.3, 0.6, 1.1, 2.0);
+    audio.explode();
+    this.flashScreen('#ffcf55', 0.14);
+    for (const t of mc.tethers) {
+      if (t.mineIndex === mc.members.indexOf(member)) {
+        t.mesh.visible = false;
+        t.mat.opacity = 0;
+      }
+    }
+  }
+
+  killSeeker(sk) {
+    if (!sk.alive) return;
+    sk.alive = false;
+    this.stats.enemies++;
+    this.stats.bogeys++;
+    this.stats.seekers++;
+    this.addScore(100);
+    const pos = sk.mesh.group.position.clone();
+    this.spawnBurst(pos, 0xffd75a, 8, 0.34, 0.7, 1.1, 2.3);
+    this.spawnBurst(pos, 0xc92636, 4, 0.24, 0.5, 0.8, 1.7);
+    audio.explode();
+    this.flashScreen('#ffb44f', 0.14);
+    this.dynamicRoot.remove(sk.mesh.group);
   }
 
   killMine(m) {
@@ -2990,10 +4493,31 @@ class Game {
         }
       }
 
-      // Crimson bogey squadrons
+      // Hostile archetypes: interceptors, saucers, gunships (hull + pods), barges
       if (!consumed) {
         for (const bg of this.bogeys) {
           if (!bg.alive) continue;
+          // Twin-pod gunship: side weapon pods take priority as destructible targets
+          if (bg.archetype === 'gunship') {
+            let hitPod = null;
+            for (const pd of bg.pods) {
+              if (!pd.alive) continue;
+              if (segDistSq(b.prev, b.pos, pd.worldPos) <= pd.hitRadius * pd.hitRadius) {
+                hitPod = pd;
+                break;
+              }
+            }
+            if (hitPod) {
+              this.registerHit();
+              this.addScore(18);
+              this.markShotHit(b.shotIdx);
+              this.spawnBurst(b.pos.clone(), 0x8fd7ff, 4, 0.2, 0.36, 0.45, 1.4);
+              audio.hit();
+              this.damageGunshipPod(bg, hitPod, b.dmg);
+              consumed = true;
+              break;
+            }
+          }
           if (segDistSq(b.prev, b.pos, bg.mesh.group.position) <= bg.hitRadius * bg.hitRadius) {
             this.registerHit();
             this.addScore(16);
@@ -3002,6 +4526,121 @@ class Game {
             audio.hit();
             bg.hp -= b.dmg;
             if (bg.hp <= 0) { bg.hp = 0; this.killBogey(bg); }
+            consumed = true;
+            break;
+          }
+        }
+      }
+
+      // Kamikaze seeker drones (Stage 3+)
+      if (!consumed) {
+        for (const sk of this.seekers) {
+          if (!sk.alive) continue;
+          if (segDistSq(b.prev, b.pos, sk.mesh.group.position) <= sk.hitRadius * sk.hitRadius) {
+            this.registerHit();
+            this.addScore(20);
+            this.markShotHit(b.shotIdx);
+            this.spawnBurst(b.pos.clone(), 0xffa044, 4, 0.2, 0.36, 0.45, 1.4);
+            audio.hit();
+            sk.hp -= b.dmg;
+            if (sk.hp <= 0) { sk.hp = 0; this.killSeeker(sk); }
+            consumed = true;
+            break;
+          }
+        }
+      }
+
+      // Spinning debris ring chunks — shoot the ring to shatter it / trigger chain
+      if (!consumed) {
+        for (const ring of this.debrisRings) {
+          if (!ring.alive) continue;
+          for (const chunk of ring.mesh.chunks) {
+            const worldPos = chunk.basePos.clone().applyQuaternion(ring.mesh.ringGroup.quaternion).add(ring.center);
+            const rr = 1.35;
+            if (segDistSq(b.prev, b.pos, worldPos) <= rr * rr) {
+              this.registerHit();
+              this.addScore(12);
+              this.markShotHit(b.shotIdx);
+              this.spawnBurst(b.pos.clone(), 0x9aff88, 3, 0.18, 0.3, 0.35, 1.2);
+              audio.hit();
+              this.damageDebrisRing(ring, b.dmg);
+              consumed = true;
+              break;
+            }
+          }
+          if (consumed) break;
+        }
+      }
+
+      // Laser grid gates — either glowing emitter node shuts down the beam for bonus
+      if (!consumed) {
+        for (const lg of this.laserGates) {
+          if (!lg.alive || !lg.active) continue;
+          for (const node of lg.nodes) {
+            if (!node.alive) continue;
+            if (segDistSq(b.prev, b.pos, node.worldPos) <= node.hitRadius * node.hitRadius) {
+              this.registerHit();
+              this.addScore(18);
+              this.markShotHit(b.shotIdx);
+              this.spawnBurst(b.pos.clone(), 0x8ff3ff, 4, 0.2, 0.36, 0.45, 1.4);
+              audio.hit();
+              this.damageLaserGateNode(lg, node, b.dmg);
+              consumed = true;
+              break;
+            }
+          }
+          if (consumed) break;
+        }
+      }
+
+      // Tethered mine clusters — capacitor sniping chains the whole cluster
+      if (!consumed) {
+        for (const mc of this.mineClusters) {
+          if (!mc.alive) continue;
+          if (segDistSq(b.prev, b.pos, mc.capacitor.worldPos) <= mc.capacitor.hitRadius * mc.capacitor.hitRadius) {
+            this.registerHit();
+            this.addScore(18);
+            this.markShotHit(b.shotIdx);
+            this.spawnBurst(b.pos.clone(), 0xff723c, 4, 0.2, 0.36, 0.45, 1.4);
+            audio.hit();
+            this.damageMineClusterCapacitor(mc, b.dmg);
+            consumed = true;
+            break;
+          }
+          let hitMember = null;
+          for (const m of mc.members) {
+            if (!m.alive) continue;
+            if (segDistSq(b.prev, b.pos, m.worldPos) <= m.hitRadius * m.hitRadius) { hitMember = m; break; }
+          }
+          if (hitMember) {
+            this.registerHit();
+            this.addScore(12);
+            this.markShotHit(b.shotIdx);
+            this.spawnBurst(b.pos.clone(), 0xffb14f, 3, 0.18, 0.3, 0.35, 1.2);
+            audio.hit();
+            this.damageMineClusterMember(mc, hitMember, b.dmg);
+            consumed = true;
+            break;
+          }
+        }
+      }
+
+      // Slalom pillars / rock columns take ballistic hits for points
+      if (!consumed) {
+        for (const pil of this.slalomPillars) {
+          if (!pil.alive) continue;
+          let hitSeg = null;
+          for (const seg of pil.segments) {
+            const worldPos = seg.mesh.position.clone().add(pil.basePos);
+            const rr = seg.radius + 0.35;
+            if (segDistSq(b.prev, b.pos, worldPos) <= rr * rr) { hitSeg = seg; break; }
+          }
+          if (hitSeg) {
+            this.registerHit();
+            this.addScore(12);
+            this.markShotHit(b.shotIdx);
+            this.spawnBurst(b.pos.clone(), 0x9aff88, 3, 0.18, 0.3, 0.35, 1.2);
+            audio.hit();
             consumed = true;
             break;
           }
@@ -3329,6 +4968,20 @@ class Game {
       this.updateTurrets(dt);
       this.updateTowers(dt);
       this.updateRocks(dt);
+      this.updateDebrisRings(dt);
+      this.updateSeekers(dt);
+      this.updateArches(dt);
+      this.updateSlalomPillars(dt);
+      this.updateLaserGates(dt);
+      this.updateBulkheads(dt);
+      this.updateMineClusters(dt);
+      this.updateGeysers(dt);
+      if (this.state !== 'playing') {
+        this.updateParticles(dt);
+        this.updateDebris(dt);
+        this.updateScenery(dt);
+        return;
+      }
       this.updateBogeys(dt);
       this.updateBossEntities(dt);
       if (this.state !== 'playing') {

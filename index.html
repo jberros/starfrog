@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="STARFROG — a 16-bit inspired 3D rail shooter. Fly the Ribbit-Wing across Tadpole Bay, Meteor Belt and Orbital Citadel, and bring down The Iron Heron, Crusher Core and the Emperor Croak Flagship." />
+  <meta name="description" content="STARFROG — a 16-bit inspired 3D rail shooter. Fly one sequential mission through four escalating phases — Opening Patrol, Mid-Canyon Gauntlet, Heavy Assault, and Core Approach & Boss — across Tadpole Bay, Meteor Belt and Orbital Citadel." />
   <title>STARFROG — 16-Bit 3D Rail Shooter</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20fill='%2306101c'/%3E%3Cpolygon%20points='16,3%2030,16%2016,29%202,16'%20fill='%237bc847'/%3E%3Ccircle%20cx='11'%20cy='13'%20r='2.2'%20fill='%23ffffff'/%3E%3Ccircle%20cx='21'%20cy='13'%20r='2.2'%20fill='%23ffffff'/%3E%3Crect%20x='9'%20y='19'%20width='14'%20height='2'%20fill='%23101822'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./style.css" />
@@ -32,7 +32,8 @@
       <div class="row"><span class="label">INVERT-Y</span><span id="invertVal">OFF</span><span class="label">SOUND</span><span id="muteVal">ON</span></div>
     </div>
     <div class="hud-panel panel-right">
-      <span id="stageName" class="stage-name">TADPOLE BAY</span>
+      <span id="stageName" class="stage-name">OPENING PATROL — TADPOLE BAY</span>
+      <span id="phaseVal" class="phase-name">PHASE 1 — OPENING PATROL</span>
       <span class="label">ZONE</span><span id="progressVal">0%</span>
     </div>
   </div>
@@ -61,7 +62,7 @@
   <!-- Cinematic stage intro overlay: SNES stage banner + wingman radio callout -->
   <div id="stageIntro" class="overlay intro-screen hidden">
     <div class="intro-card" id="introCard">
-      <div class="intro-banner" id="introBanner">STAGE 1 — TADPOLE BAY</div>
+      <div class="intro-banner" id="introBanner">STAGE 1 — OPENING PATROL — TADPOLE BAY</div>
       <div class="intro-sub">WINGMEN FORMING UP</div>
       <div class="intro-radio">
         <canvas id="introPortraitCanvas" width="64" height="64"></canvas>
@@ -75,7 +76,7 @@
   <div id="titleOverlay" class="overlay title-screen">
     <div class="title-card">
       <h1 class="game-logo">STARFROG</h1>
-      <p class="tagline">3 STAGES — TADPOLE BAY · METEOR BELT · ORBITAL CITADEL</p>
+      <p class="tagline">ONE MISSION · 4 PHASES — OPENING PATROL → MID-CANYON GAUNTLET → HEAVY ASSAULT → CORE APPROACH & BOSS</p>
       <p class="boss-teaser">IRON HERON · CRUSHER CORE · EMPEROR CROAK FLAGSHIP</p>
       <button id="titleStartBtn" class="pressbtn">PRESS START</button>
       <div class="controls-grid">
@@ -88,7 +89,7 @@
         <div class="ctrl"><span class="ck">I</span><span class="cd">INVERT-Y TOGGLE</span></div>
         <div class="ctrl"><span class="ck">M</span><span class="cd">MUTE / UNMUTE CHIPTUNE</span></div>
       </div>
-      <p class="credit">Fly the Ribbit-Wing. Break the bogeys. Bring down three dreadnoughts.</p>
+      <p class="credit">Fly the Ribbit-Wing through four escalating phases. Break six enemy archetypes and seven hazard families. Bring down three dreadnoughts.</p>
     </div>
   </div>
 
@@ -96,16 +97,19 @@
   <div id="tallyOverlay" class="overlay hidden">
     <div class="overlay-card tally-card">
       <h1 class="overlay-title" id="tallyTitle">STAGE 1 CLEAR</h1>
-      <p class="overlay-sub" id="tallySub">TADPOLE BAY — THE IRON HERON DEFEATED</p>
+      <p class="overlay-sub" id="tallySub">OPENING PATROL — TADPOLE BAY — THE IRON HERON DEFEATED</p>
       <table class="tally-table">
         <tr><td>SCORE</td><td id="tallyScore">0</td></tr>
-        <tr><td>BOGEYS DOWNED</td><td id="tallyBogeys">0</td></tr>
+        <tr><td>HOSTILES DOWNED</td><td id="tallyBogeys">0</td></tr>
         <tr><td>MINES CLEARED</td><td id="tallyMines">0</td></tr>
-        <tr><td>GROUND TURRETS</td><td id="tallyTurrets">0</td></tr>
+        <tr><td>TURRETS DOWNED</td><td id="tallyTurrets">0</td></tr>
         <tr><td>TOWERS TOPPLED</td><td id="tallyTowers">0</td></tr>
-        <tr><td>ROCK CLUSTERS</td><td id="tallyRocks">0</td></tr>
-        <tr><td>RINGS COLLECTED</td><td id="tallyRings">0</td></tr>
+        <tr><td>ROCK / DEBRIS RINGS</td><td id="tallyRocks">0</td></tr>
+        <tr><td>RINGS / CRATES / CHAINS</td><td id="tallyRings">0</td></tr>
         <tr><td>GATES CLEARED</td><td id="tallyGates">0</td></tr>
+        <tr><td>TIMED BULKHEADS</td><td id="tallyBulkheads">0</td></tr>
+        <tr><td>MINE CLUSTER CHAINS</td><td id="tallyMineClusters">0</td></tr>
+        <tr><td>GEYSERS PASSED</td><td id="tallyGeysers">0</td></tr>
         <tr><td>ACCURACY</td><td id="tallyAccuracy">0%</td></tr>
         <tr><td>SHIELDS LEFT</td><td id="tallyShield">0%</td></tr>
         <tr><td>NOVA BOMBS</td><td id="tallyNova">0</td></tr>
@@ -124,7 +128,7 @@
       <p class="overlay-sub" id="gameoverSub">SHIELDS DEPLETED — RIBBIT-WING DOWN</p>
       <table class="tally-table">
         <tr><td>SCORE</td><td id="gameoverScore">0</td></tr>
-        <tr><td>BOGEYS DOWNED</td><td id="gameoverBogeys">0</td></tr>
+        <tr><td>HOSTILES DOWNED</td><td id="gameoverBogeys">0</td></tr>
         <tr><td>FLIGHT TIME</td><td id="gameoverTime">0:00</td></tr>
       </table>
       <button id="gameoverRestart" class="pressbtn">PRESS START TO RETRY</button>
